@@ -1,18 +1,15 @@
 #include <Arduino.h>
 #include "settings.h"
 #include "board_clock.h"
+#include "spi_bus.h"
+#include "lsm6dsv80x/lsm6dsv80x_reg.h"
 
 constexpr uint8_t allSelectPins[] = {
   imu0SelectPin, imu1SelectPin, imu2SelectPin,
   barometer0SelectPin, barometer1SelectPin, barometer2SelectPin
 };
 
-constexpr uint8_t allLedPins[] = {
-  redLedPin, yellowLedPin, greenLedPin, blueLedPin
-};
-
 uint64_t timeLastPrint = 0;
-int currentLed = 0;
 
 void setup() {
   Serial.begin(115200);
@@ -23,11 +20,7 @@ void setup() {
     pinMode(pin, OUTPUT);
   }
 
-  for (uint8_t pin : allLedPins) {
-    pinMode(pin, OUTPUT);
-    digitalWrite(pin, LOW);
-  }
-
+  startSpiBuses();
   timeLastPrint = currentMicros();
 }
 
@@ -37,11 +30,11 @@ void loop() {
   if (timeNow - timeLastPrint >= timeUsBetweenPrints) {
     timeLastPrint += timeUsBetweenPrints;
 
-    digitalWrite(allLedPins[currentLed], LOW);
-    currentLed = (currentLed + 1) % 4;
-    digitalWrite(allLedPins[currentLed], HIGH);
+    const uint8_t imuId =
+        readRegister(SpiBus::bus1, imu1SelectPin, LSM6DSV80X_WHO_AM_I);
 
-    Serial.print("LED on pin ");
-    Serial.println(allLedPins[currentLed]);
+    Serial.print("IMU answered 0x");
+    Serial.print(imuId, HEX);
+    Serial.println(imuId == LSM6DSV80X_ID ? "  PASS" : "  FAIL");
   }
 }
