@@ -1,15 +1,33 @@
 #include <Arduino.h>
-#include <SparkFun_BMP581_Arduino_Library.h>
-#include <NonBlockingRtttl.h>
-
 #include "settings.h"
 #include "board_clock.h"
-#include "lsm6dsv80x/lsm6dsv80x_reg.h"
+
+constexpr uint8_t allSelectPins[] = {
+  imu0SelectPin, imu1SelectPin, imu2SelectPin,
+  barometer0SelectPin, barometer1SelectPin, barometer2SelectPin
+};
+
+constexpr uint8_t allLedPins[] = {
+  redLedPin, yellowLedPin, greenLedPin, blueLedPin
+};
 
 uint64_t timeLastPrint = 0;
+int currentLed = 0;
 
 void setup() {
   Serial.begin(115200);
+
+  // Bat 12/25/2026 - HIGH means not selected -> all sensors are silent
+  for (uint8_t pin : allSelectPins) {
+    digitalWrite(pin, HIGH);
+    pinMode(pin, OUTPUT);
+  }
+
+  for (uint8_t pin : allLedPins) {
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, LOW);
+  }
+
   timeLastPrint = currentMicros();
 }
 
@@ -19,9 +37,11 @@ void loop() {
   if (timeNow - timeLastPrint >= timeUsBetweenPrints) {
     timeLastPrint += timeUsBetweenPrints;
 
-    Serial.print("IMU ID should be 0x");
-    Serial.println(LSM6DSV80X_ID, HEX);
-    Serial.print("Barometer ID should be 0x");
-    Serial.println(BMP5_CHIP_ID, HEX);
+    digitalWrite(allLedPins[currentLed], LOW);
+    currentLed = (currentLed + 1) % 4;
+    digitalWrite(allLedPins[currentLed], HIGH);
+
+    Serial.print("LED on pin ");
+    Serial.println(allLedPins[currentLed]);
   }
 }
