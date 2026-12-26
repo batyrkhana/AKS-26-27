@@ -2,7 +2,8 @@
 #include "settings.h"         // Bat 12/26/2026 - Includes the pins and the times for the loops
 #include "board_clock.h"      // Bat 12/26/2026 - INcludes the currentMicros()
 #include "spi_bus.h"          // Bat 12/26/2026 - Includes the startSpiBuses()
-#include "lsm6dsv80x/imu.h"
+#include "lsm6dsv80x/imu.h"   // Bat 12/26/2026 - Include IMU
+#include "bmp390/bmp390.h"    // Bat 12/26/2026 - Include Barometer
 
 // Bat 12/26/2026 - These are all of the select pins for each sensor
 constexpr uint8_t allSelectPins[] = {
@@ -20,14 +21,14 @@ uint64_t timeLastPrint = 0;   // Bat 12/26/2026 - in microseconds
 constexpr uint8_t bmp390IdRegister  = 0x00; 
 constexpr uint8_t bmp390Id          = 0x60;
 
-// Bat 12/26/2026 - Request barometer ID and its current status
-void checkBarometer(const char*name, SpiBus bus, uint8_t selectPin) { 
-  uint8_t reply[2] = {};
-  readRegisters(bus, selectPin, bmp390IdRegister, reply, 2);
-  // Bat 12/26/2026 - Filter out the correct byte
-  const uint8_t id = reply[1];
-  Serial.printf("%s: 0x%02X %s\n", name, id, id == bmp390Id ? "PASS" : "FAIL");
-}
+// Bat 12/26/2026 - Handle Barometers
+Bmp390 barometers[] = {
+  Bmp390(SpiBus::bus0, barometer0SelectPin), 
+  Bmp390(SpiBus::bus1, barometer1SelectPin),
+  Bmp390(SpiBus::bus0, barometer2SelectPin)
+};
+// Bat 12/26/2026 - Track if a barometer reading began for each barometer
+bool barometerWorks[3] = {};
 
 // Bat 12/26/2026 - This starts running immediately once the board turns on
 void setup() {
@@ -50,6 +51,11 @@ void setup() {
 
   startSpiBuses();
   imu1Works = imu1.start();
+
+  // Bat 12/26/2026 - Record if each fo teh barometers actually worked
+  for (int i=0; i<3; i++) {
+    barometerWorks[i] = barometers[i].start();
+  }
   timeLastPrint = currentMicros();
 }
 
@@ -58,9 +64,17 @@ void loop() {
 
   if (timeNow - timeLastPrint >= timeUsBetweenPrints) {
     timeLastPrint += timeUsBetweenPrints;     // Bat 12/26/2026 - Defines the time for the next print
-    checkBarometer("Barometer 0", SpiBus::bus0, barometer0SelectPin);
-    checkBarometer("Barometer 1", SpiBus::bus1, barometer1SelectPin);
-    checkBarometer("Barometer 2", SpiBus::bus0, barometer2SelectPin);
+    // Bat 12/26/2026 - Take barometer readings and print them
+    for (int i = 0; i<3; i++){
+      // Bat 12/26/2026 - Continue to next barometer if the barometer didn't start
+      if (!barometerWorks[i]) {
+        Serial.printf("Barometer %d did not start \n", i);
+        continue;
+      }
+      const BarometerReading baro = barometers[i].read();
+      Serial.printf("Barometer %d: %8.1f Pa %5.1f C %s\n",
+        i, baro.pressurePa, baro.temperatureC, baro.worked ? "OK" : "BAD");
+    }
 
     // Bat 12/26/2026 - Check if IMU1 didn't start
     if (!imu1Works) { 
