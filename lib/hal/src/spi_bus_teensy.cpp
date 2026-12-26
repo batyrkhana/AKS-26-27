@@ -31,4 +31,41 @@ uint8_t readRegister(SpiBus bus, uint8_t selectPin, uint8_t registerAddress) {
 
   return answer;
 }
+
+void readRegisters(SpiBus bus, 
+                    uint8_t selectPin, 
+                    uint8_t firstRegister, 
+                    uint8_t* data, 
+                    uint16_t count) {
+    // Bat 12/26/2026 - Pick the correct bus to use.
+    SPIClass& spi = (bus == SpiBus::bus0) ? SPI : SPI1;
+
+    spi.beginTransaction(busSettings);      // use the defined speed and mode
+    digitalWrite(selectPin, LOW);           // start talking to the sensor
+    spi.transfer(firstRegister | 0x80);     // 0x80 is "read"
+
+    // Bat 12/26/2026 - After each byte, move to the next register 
+    for(uint16_t i = 0; i < count; i++) {
+        data[i] = spi.transfer(0);          // supposed to send a 0 to get a byte in return
+    }
+    digitalWrite(selectPin, HIGH);          // stop talking to the sensor
+    spi.endTransaction();                   // here is where you free the bus to be used by other sensors
+}
+
+void writeRegisters(SpiBus bus, 
+                    uint8_t selectPin, 
+                    uint8_t firstRegister,
+                    const uint8_t* data, 
+                    uint16_t count) {
+    SPIClass& spi = (bus == SpiBus::bus0) ? SPI : SPI1; 
+
+    spi.beginTransaction(busSettings);      // use the defined speed and mode
+    digitalWrite(selectPin, LOW);           // start talking to the sensor
+    spi.transfer(firstRegister & 0x7F);     // declare intention to write
+    for (uint16_t i = 0; i< count; i++) {
+        spi.transfer(data[i]);              // send one byte
+    }
+    digitalWrite(selectPin, HIGH);          // stop talking to the sensor
+    spi.endTransaction();                   // free the bus to be used by another sensor
+}
 #endif
