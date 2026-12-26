@@ -1,0 +1,1 @@
+// Bat 12/25/2026 This file is meant to be the struct that stores all of the important data

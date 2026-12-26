@@ -1,18 +1,27 @@
 #include <Arduino.h>
+#include <SparkFun_BMP581_Arduino_Library.h>
+#include <NonBlockingRtttl.h>
 
-// put function declarations here:
-int myFunction(int, int);
+#include "settings.h"
+#include "board_clock.h"
+#include "lsm6dsv80x/lsm6dsv80x_reg.h"
+
+uint64_t timeLastPrint = 0;
 
 void setup() {
-  // put your setup code here, to run once:
-  int result = myFunction(2, 3);
+  Serial.begin(115200);
+  timeLastPrint = currentMicros();
 }
 
 void loop() {
-  // put your main code here, to run repeatedly:
-}
+  const uint64_t timeNow = currentMicros();
 
-// put function definitions here:
-int myFunction(int x, int y) {
-  return x + y;
+  if (timeNow - timeLastPrint >= timeUsBetweenPrints) {
+    timeLastPrint += timeUsBetweenPrints;
+
+    Serial.print("IMU ID should be 0x");
+    Serial.println(LSM6DSV80X_ID, HEX);
+    Serial.print("Barometer ID should be 0x");
+    Serial.println(BMP5_CHIP_ID, HEX);
+  }
 }
