@@ -46,7 +46,7 @@ void readRegisters(SpiBus bus,
 
     // Bat 12/26/2026 - After each byte, move to the next register 
     for(uint16_t i = 0; i < count; i++) {
-        data[i] = spi.transfer(0);          // supposed to send a 0 to get a byte in return
+        data[i] = spi.transfer(0xFF);          // supposed to send a 0 to get a byte in return
     }
     digitalWrite(selectPin, HIGH);          // stop talking to the sensor
     spi.endTransaction();                   // here is where you free the bus to be used by other sensors
