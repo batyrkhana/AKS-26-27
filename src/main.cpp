@@ -4,6 +4,7 @@
 #include "spi_bus.h"          // Bat 12/26/2026 - Includes the startSpiBuses()
 #include "lsm6dsv80x/imu.h"   // Bat 12/26/2026 - Include IMU
 #include "bmp390/bmp390.h"    // Bat 12/26/2026 - Include Barometer
+#include "bno085/bno085.h"    // Bat 12/26/2026 - Include the driver for bno
 
 // Bat 12/26/2026 - These are all of the select pins for each sensor
 constexpr uint8_t allSelectPins[] = {
@@ -30,6 +31,16 @@ Bmp390 barometers[] = {
 // Bat 12/26/2026 - Track if a barometer reading began for each barometer
 bool barometerWorks[3] = {};
 
+#ifdef BREADBOARD     // Bat 12/26/2026 - Accounts for BNO085 being only on breadboard
+// Bat 12/26/2026 - List specific information pertraininign to the BNO085
+Bno085 bnos[] = {
+  Bno085(SpiBus::bus1, imu2SelectPin, imu2InterruptPin, imu2ResetPin),  // Bat 12/26/2026 - BNO Next to BLUE IMU
+  Bno085(SpiBus::bus0, imu0SelectPin, imu0InterruptPin, imu0ResetPin),  // Bat 12/27/2026 - BNO Next to 2 BMPS
+};
+constexpr int bnoCount = sizeof(bnos) / sizeof(bnos[0]);  // Bat 12/26/2026 - set up a tracker for how many bnos there are
+bool bnoWorks[bnoCount] = {};
+#endif
+
 // Bat 12/26/2026 - This starts running immediately once the board turns on
 void setup() {
   Serial.begin(115200);
@@ -50,8 +61,16 @@ void setup() {
   }
 
   startSpiBuses();
-  imu1Works = imu1.start();
 
+  // Bat 12/26/2026 - Extra breadboard dev check
+  #ifdef BREADBOARD
+    // Bat 12/26/2026 - check if bnos work
+    for (int i = 0; i < bnoCount; i++) {
+      bnoWorks[i] = bnos[i].start();
+    }
+  #endif
+
+  imu1Works = imu1.start();
   // Bat 12/26/2026 - Record if each fo teh barometers actually worked
   for (int i=0; i<3; i++) {
     barometerWorks[i] = barometers[i].start();
@@ -61,6 +80,12 @@ void setup() {
 
 void loop() {
   const uint64_t timeNow = currentMicros();
+
+  #ifdef BREADBOARD
+    for (int i = 0; i < bnoCount; i++){
+      if (bnoWorks[i]) bnos[i].update();
+    }
+  #endif
 
   if (timeNow - timeLastPrint >= timeUsBetweenPrints) {
     timeLastPrint += timeUsBetweenPrints;     // Bat 12/26/2026 - Defines the time for the next print
@@ -75,6 +100,20 @@ void loop() {
       Serial.printf("Barometer %d: %8.1f Pa %5.1f C %s\n",
         i, baro.pressurePa, baro.temperatureC, baro.worked ? "OK" : "BAD");
     }
+    // Bat 12/27/2026 - conditional print measurements just for the breadboard
+    #ifdef BREADBOARD
+      for(int i = 0 ; i < bnoCount; i++) {
+        if (!bnoWorks[i]) {
+          Serial.printf("BNO %d did not start\n", i);
+          continue;
+        }
+        const ImuReading bno = bnos[i].read();
+        Serial.printf("BNO %d accel (g): %6.2f %6.2f %6.2f turn (deg/s): %7.1f %7.1f %7.1f\n",
+          i, bno.accelX, bno.accelY, bno.accelZ,
+          bno.turnX, bno.turnY, bno.turnZ);
+      }
+    #endif
+
 
     // Bat 12/26/2026 - Check if IMU1 didn't start
     if (!imu1Works) { 
