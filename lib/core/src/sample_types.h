@@ -1,4 +1,4 @@
-#pragma
+#pragma once
 // Bat 12/25/2026 - Format for a singl emeasurement from a barometer
 
 struct BarometerReading {

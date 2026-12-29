@@ -5,6 +5,7 @@
 #include "lsm6dsv80x/imu.h"   // Bat 12/26/2026 - Include IMU
 #include "bmp390/bmp390.h"    // Bat 12/26/2026 - Include Barometer
 #include "bno085/bno085.h"    // Bat 12/26/2026 - Include the driver for bno
+#include "flight_loop.h"      // Bat 12/28/2026 - Include the actual flight loop
 
 // Bat 12/26/2026 - These are all of the select pins for each sensor
 constexpr uint8_t allSelectPins[] = {
@@ -17,6 +18,7 @@ Imu imu1(SpiBus::bus1, imu1SelectPin);
 bool imu1Works = false;       // Bat 12/26/2026 - Becomes true if start() is good
 
 uint64_t timeLastPrint = 0;   // Bat 12/26/2026 - in microseconds
+
 
 // Bat 12/26/2026 - Define the ID / register for the BMP390
 constexpr uint8_t bmp390IdRegister  = 0x00; 
@@ -76,9 +78,15 @@ void setup() {
     barometerWorks[i] = barometers[i].start();
   }
   timeLastPrint = currentMicros();
+
+  // Bat 12/28/2026 - SUPER DUPER IMPORTANT This is where the flight loop starts
+  startFlightLoop();
 }
 
 void loop() {
+  // Bat 12/28/2026 - SUPER DUPER IMPORTANT This is where the flight loop is updated
+  updateFlightLoop();
+
   const uint64_t timeNow = currentMicros();
 
   #ifdef BREADBOARD
@@ -89,6 +97,14 @@ void loop() {
 
   if (timeNow - timeLastPrint >= timeUsBetweenPrints) {
     timeLastPrint += timeUsBetweenPrints;     // Bat 12/26/2026 - Defines the time for the next print
+    
+    // Bat 12/28/2026 - Establish the timer for the loop
+    const LoopTimer& timer = flightLoopTimer();
+    Serial.printf("Loops: %lu late: %lu skipped: %lu longest: %lu us\n",
+    (unsigned long)timer.loopCount, (unsigned long)timer.lateLoops,
+    (unsigned long)timer.skippedLoops, (unsigned long)timer.longestLoopUs);
+
+    
     // Bat 12/26/2026 - Take barometer readings and print them
     for (int i = 0; i<3; i++){
       // Bat 12/26/2026 - Continue to next barometer if the barometer didn't start
