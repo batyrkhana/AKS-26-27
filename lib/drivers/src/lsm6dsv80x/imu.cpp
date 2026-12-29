@@ -71,10 +71,21 @@ ImuReading Imu::read() {
     int16_t turn[3]     = {};
     ImuReading reading = {};    // Bat 12/26/2026 - Initializes the reading to be at 0 
 
+    // Bat 12/28/2026 - Ask chip for any new measurements from accelerometer and gyroscope
+    lsm6dsv80x_data_ready_t ready = {};
+    lsm6dsv80x_flag_data_ready_get(&chip, &ready);
+    reading.isNew = ready.drdy_xl && ready.drdy_gy;     // Bat 12/28/2026 - This basically goes into the manufacturer's struct and pulls the information from there
+    if (!reading.isNew) return reading;
+
     // Bat 12/26/2026 - Obtains the two sets of numbers
     reading.worked =    lsm6dsv80x_acceleration_raw_get(&chip, accel) == 0 
                     &&  lsm6dsv80x_angular_rate_raw_get(&chip, turn) == 0;
     
+    // Bat 12/28/2026 - Check if a chip is not connected
+    const bool allOnes  = accel[0] == -1 && accel[1] == -1 && accel[2] == -1;
+    const bool allZeros = accel[0] == 0 && accel[1] == 0 && accel[2] == 0;
+    if (allOnes || allZeros) reading.worked = false;
+
     // Bat 12/26/2026 - Turn the numbers you obtained into real units, with teh values for fs16 and fs2000 having to matchh the chosen ranges in the start()
     reading.accelX = lsm6dsv80x_from_fs16_to_mg(accel[0]) / 1000.0f;
     reading.accelY = lsm6dsv80x_from_fs16_to_mg(accel[1]) / 1000.0f;

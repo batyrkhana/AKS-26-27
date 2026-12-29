@@ -56,6 +56,7 @@ void Bno085::update() {
             latest.accelY = chip.getAccelY() / metersPerSecond2InOneG;
             latest.accelZ = chip.getAccelZ() / metersPerSecond2InOneG;
             haveAccel = true;
+            newAccel = true;
         }
         else if (report == SENSOR_REPORTID_GYROSCOPE) {
             // Bat 12/26/2026 - Turn rate conversion from rad per sec to deg per sec
@@ -63,11 +64,20 @@ void Bno085::update() {
             latest.turnY = chip.getGyroY() * degreesInOneRadian;
             latest.turnZ = chip.getGyroZ() * degreesInOneRadian;
             haveTurn = true;
+            newTurn = true;
         }
     }
 }
 
 ImuReading Bno085::read() {
-    latest.worked = haveAccel && haveTurn;  // Bat 12/26/2026 - is set to true if acceleration adn turn rate are received
+    update();       // Bat 12/28/2026 - Collect waiting messages
+
+    // Bat 12/28/2026 - Check if acceleration adn turn rate arrived then set to new
+    latest.isNew = newAccel && newTurn;
+    if (latest.isNew) {
+        newAccel = false;
+        newTurn = false;
+    }
+    latest.worked = haveAccel && haveTurn;
     return latest;
-}
+};
