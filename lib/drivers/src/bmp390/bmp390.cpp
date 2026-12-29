@@ -6,6 +6,7 @@
 // Bat 12/25/2026 - You can obtain the following from teh Bosch's BMP390 datasheet.
 constexpr uint8_t idRegister        =   0x00;
 constexpr uint8_t errorRegister     =   0x02;
+constexpr uint8_t statusRegister    =   0x03;
 constexpr uint8_t dataRegister      =   0x04;
 constexpr uint8_t powerRegister     =   0x1B;
 constexpr uint8_t averageRegister   =   0x1C;
@@ -105,6 +106,15 @@ void Bmp390::loadFactoryNumbers() {
 }
 
 BarometerReading Bmp390::read() {
+    BarometerReading reading = {};
+
+    // Bat 12/28/2026 - Ask the barometer if you have a new measurement and stops if no
+    // Bat 12/28/2026 - What is happening: the code checks the 5th bit of the status register if its 1 
+    uint8_t status = 0;
+    readBytes(statusRegister, &status, 1);
+    reading.isNew = (status & 0x20) != 0;
+    if(!reading.isNew) return reading;
+
     // Bat 12/25/2026 - Pass in pressure and temperature together
     uint8_t d[6] = {};
     readBytes(dataRegister, d, 6);
@@ -129,7 +139,6 @@ BarometerReading Bmp390::read() {
                             + rawPressure * rawPressure * rawPressure * p11;
     
     // Bat 12/25/2026 - Make the returning answer as a type
-    BarometerReading reading = {};
     reading.pressurePa  = static_cast<float>(pressure);
     reading.temperatureC = static_cast<float>(t);
 

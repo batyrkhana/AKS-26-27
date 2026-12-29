@@ -2,14 +2,7 @@
 #include <stdint.h>
 #include "spi_bus.h"                // Bat 12/26/2026 - Bring in the code that communicates over SPI
 #include "lsm6dsv80x_reg.h"         // Bat 12/26/2026 - Bring in the ST code for the chip
-
-// Bat 12/26/2026 - Definition of a single set of measurements from the IMU
-
-struct ImuReading {
-    bool worked;                    // Bat 12/26/2026 - The following will be false if an error arises
-    float accelX, accelY, accelZ;   // Bat 12/26/2026 - Defines the acceleration in g with 1g being gravity
-    float turnX, turnY, turnZ;      // Bat 12/26/2026 - defines the turn rate in degrees per second
-}; 
+#include "sample_types.h"         
 
 // Bat 12/26/2026 - Form a class for each of the IMU chips, if there are 3 IMUs then there should be 3 of these
 

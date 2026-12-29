@@ -1,13 +1,17 @@
 #include "flight_loop.h"
 #include "board_clock.h"
 #include "settings.h"
+#include "sensing.h"
 
 static LoopTimer timer(timeUsBetweenFlightLoops);
+static AcsContext data = {};
+
 // Bat 12/28/2026 - In the most basic explanation, this whole program is whats called a fixed rate 100Hz superloop
 // Bat 12/28/2026 - The program is now bounded and needs to run at a specified frequency
 // Bat 12/28/2026 - Synchronous Operations run every 10 ms
 static void runSyncTasks(){
     // Bat 12/28/2026 - 1. Obtain readings
+    readSensors(data.sensors);
     // Bat 12/28/2026 - 2. Log raw data
     // Bat 12/28/2026 - 3. Filter: find height, speed, acceleration and tilt (use quaternions and kalman filters)
     // Bat 12/28/2026 - 4. Flight State determination
@@ -32,5 +36,7 @@ void updateFlightLoop() {
     runSyncTasks();
     timer.finish(currentMicros());
 }
-
-const LoopTimer& flightLoopTimer() { return timer; }
+// Bat 12/28/2026 - These are the latest loop counters containing loops, late, skipped, and longest
+const LoopTimer& flightLoopTimer() { return timer; }   
+// Bat 12/28/2026 - These are the latest sensor readings, height, flight state and ....
+const AcsContext& flightData() {return data; }
