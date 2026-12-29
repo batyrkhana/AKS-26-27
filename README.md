@@ -1,4 +1,4 @@
-# ACS | ZENITH: NDRT Modular GNC Flight Software
+# NDRT ACS | ZENITH: Modular GNC Flight Software
 
 Notre Dame Rocketry Team | 2026-2027 Apogee Controls System  (NDRT ACS 2026-2027)
 
