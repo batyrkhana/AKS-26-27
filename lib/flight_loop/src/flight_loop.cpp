@@ -1,0 +1,36 @@
+#include "flight_loop.h"
+#include "board_clock.h"
+#include "settings.h"
+
+static LoopTimer timer(timeUsBetweenFlightLoops);
+// Bat 12/28/2026 - In the most basic explanation, this whole program is whats called a fixed rate 100Hz superloop
+// Bat 12/28/2026 - The program is now bounded and needs to run at a specified frequency
+// Bat 12/28/2026 - Synchronous Operations run every 10 ms
+static void runSyncTasks(){
+    // Bat 12/28/2026 - 1. Obtain readings
+    // Bat 12/28/2026 - 2. Log raw data
+    // Bat 12/28/2026 - 3. Filter: find height, speed, acceleration and tilt (use quaternions and kalman filters)
+    // Bat 12/28/2026 - 4. Flight State determination
+    // Bat 12/28/2026 - 5. Apogee Prediction
+
+
+    if (timer.loopCount % syncRates::loopsPerControlUpdate == 0){
+        // Bat 12/28/2026 - 6. Run the Controller every 4th loop
+    }
+
+    // Bat 12/28/2026 - 7. Perform safety checks and then move the tabs
+    // Bat 12/28/2026 - 8. Log the final results
+}
+
+void startFlightLoop() { timer.start(currentMicros());}
+
+void updateFlightLoop() {
+    if (!timer.ready(currentMicros())) {
+        // Bat 12/28/2026 - In the spare time, write to the SD Card
+        return;
+    }
+    runSyncTasks();
+    timer.finish(currentMicros());
+}
+
+const LoopTimer& flightLoopTimer() { return timer; }
