@@ -1,6 +1,6 @@
 # ACS | ZENITH: NDRT Modular GNC Flight Software
 
-Notre Dame Rocketry Team Apogee Controls System 2026-2027 (NDRT ACS 2026-2027)
+Notre Dame Rocketry Team | 2026-2027 Apogee Controls System  (NDRT ACS 2026-2027)
 
 ZENITH is a modular platform designed for all NDRT apogee control systems across multiple competition seasons from subscale to full-scale high powered rocketry. It estimates the rocket's state, predicts its apogee, and extends the rocket's variable control surfaces during coast to bring the flight vehicle to its target apogee. Each part of the system has been designed with rapid iteration in mind:
 
