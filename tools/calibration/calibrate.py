@@ -1,6 +1,9 @@
 # Bat 12/29/2026 - Here is the starting point for calibration menus Path: year -> board -> what to calibrate -> sensor
+import msvcrt
 import re
+import time
 import boards
+import connection
 import terminal_ui as ui
 
 # Bat 12/29/2026 - Draws a numbered menu and returns the choice, to go back it would be NONE
@@ -38,6 +41,55 @@ def imu_menu(title, imus):
             return
         steps_menu(f"{title} > {imus[choice]}", ["Gyro Bias", "Six-Position Test", "Gyro Direction"])
 
+# Bat 12/29/2026 - Checks that every sensor works and sends new readings. IF all of the sensors have passed this check, TRUE is returned
+def check_sensors(year, board, sensors):
+    seconds = 2
+    counts = {name: 0 for name, model in sensors}
+    with connection.Board(year, board, sensors) as teensy:
+        print(f"  Counting new readings for {seconds} seconds...")
+        end = time.monotonic() + seconds
+        for reading in teensy.readings("ALL"):
+            if reading and reading[0] in counts:
+                counts[reading[0]] += 1
+            if time.monotonic() >= end:
+                break
+        status = teensy.status
+    ui.heading("CHECK SENSORS")
+    passed = True
+    for name, model in sensors:
+        good = status[name] == "OK" and counts[name] > 0
+        passed = passed and good
+        ui.row(f"  {name:<12} {model:<12} {'OK' if good else 'FAILED':<8} {counts[name] / seconds:5.0f} readings/s")
+    ui.border()
+    print("  All sensors passed." if passed else "  Fix the failed sensors before calibrating.")
+    return passed
+
+# Bat 12/29/2026 - Shows 1 sensor changing live until Enter is pressed
+def live_readings(year, board, sensors):
+    names = [name for name, model in sensors]
+    choice = choose(f"ACS{year} > {board} > Live Readings", names)
+    if choice is None:
+        return
+    is_imu = names[choice] in boards.sensors_of_kind(sensors, "imu")
+    print("  acceleration x y z (m/s^2)    turn x y z (rad/s)" if is_imu else "  pressure (Pa)    temperature (C)")
+    print("  Press Enter to stop.")
+    next_print = 0
+    with connection.Board(year, board, sensors) as teensy:
+        for reading in teensy.readings(names[choice]):
+            if msvcrt.kbhit() and msvcrt.getwch() == "\r":
+                break
+            if reading is None or time.monotonic() < next_print:
+                continue
+            next_print = time.monotonic() + 0.1     # Bat 12/29/2026 - 10 times a second is easy to read
+            numbers = reading[2]
+            if is_imu:
+                text = "".join(f"{n:9.2f}" for n in numbers[:3]) + "  " + "".join(f"{n:9.3f}" for n in numbers[3:])
+            else:
+                text = f"{numbers[0]:12.1f} {numbers[1]:12.1f}"
+            print("\r  " + text, end="   ", flush=True)
+    print()
+
+
 # Bat 12/29/2026 - Here is all that can be done with 1 board
 def board_menu(year, board):
     sensors = boards.load_sensors(year, board)
@@ -54,6 +106,14 @@ def board_menu(year, board):
         elif picked == "Calibrate Barometers":
             # Bat 12/29/2026 - The barometers are calibrated together because they are compared with each other
             steps_menu(f"{title} > Barometers", ["Response Check", "Pressure Offset"])
+        elif picked in ("Check Sensors", "Live Readings"):
+            try:
+                if picked == "Check Sensors":
+                    check_sensors(year, board, sensors)
+                else:
+                    live_readings(year, board, sensors)
+            except connection.BoardError as error:
+                print(f"  {error}")
         else:
             print(f"  {picked}: not built yet.")
 
