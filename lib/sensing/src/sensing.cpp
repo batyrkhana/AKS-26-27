@@ -6,9 +6,14 @@
 #include "spi_bus.h"
 #include "board_clock.h"
 #include "lsm6dsv80x/imu.h"
-#include "bmp390/bmp390.h"
+
 #ifdef BREADBOARD
+#include "bmp390/bmp390.h"
 #include "bno085/bno085.h"
+using Barometer = Bmp390;
+#else
+#include "bmp581/barometer.h"
+using Barometer = Bmp581;
 #endif
 
 constexpr uint8_t allSelectPins[] = {
@@ -27,10 +32,10 @@ static Imu imu2(SpiBus::bus1, imu2SelectPin);
 static Imu imu1(SpiBus::bus1, imu1SelectPin);
 
 // Bat 12/28/2026 - Identify the barometers
-static Bmp390 barometers[barometerCount] = {
-    Bmp390(SpiBus::bus0, barometer0SelectPin),
-    Bmp390(SpiBus::bus1, barometer1SelectPin),
-    Bmp390(SpiBus::bus0, barometer2SelectPin)
+static Barometer barometers[barometerCount] = {
+    Barometer(SpiBus::bus0, barometer0SelectPin),
+    Barometer(SpiBus::bus1, barometer1SelectPin),
+    Barometer(SpiBus::bus0, barometer2SelectPin)
 };
 
 static bool imuStarted[imuCount]= {};
