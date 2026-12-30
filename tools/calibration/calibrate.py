@@ -4,6 +4,7 @@ import re
 import time
 import boards
 import connection
+import recording
 import terminal_ui as ui
 
 # Bat 12/29/2026 - Draws a numbered menu and returns the choice, to go back it would be NONE
@@ -33,13 +34,66 @@ def steps_menu(title, steps):
             return
         print(f"  {steps[choice]}: not built yet.")
 
-# Bat 12/29/2026 - Pick 1 IMU, then pick what to do with it
-def imu_menu(title, imus):
+# Bat 12/30/2026 - The following code requests if a recording is to be kept with the following conditions: True = keep, False = record again, None = stop
+def ask_keep():
+    while True:
+        answer = input("  [Enter] Keep   [r] Record again   [b] Stop > ").strip().lower()
+        if answer in ("", "r", "b"):
+            return {"": True, "r": False, "b": None}[answer]
+
+# Bat 12/30/2026 - Records all of the IMUs at once, 1 position at a time. Returns {position: recording} or None if stopped
+def record_positions(year, board, sensors, title, positions, seconds, first, decimals):
+    imus = boards.sensors_of_kind(sensors, "imu")
+    recordings = {}
+    with connection.Board(year, board, sensors) as teensy:
+        for number, (position, instruction) in enumerate(positions, start=1):
+            keep = False
+            while not keep:
+                print(f"\n  STEP {number} of {len(positions)}: {instruction}")
+                if input("  Press Enter to start, or b to stop > ").strip().lower() == "b":
+                    return None
+                recordings[position] = recording.record(teensy, imus, seconds)
+                recording.show_averages(f"{title} | {position}", recordings[position], first, decimals)
+                keep = ask_keep()
+                if keep is None:
+                    return None
+    return recordings
+
+def gyro_bias(year, board, sensors):
+    positions = [("still", "Put the board on a table and do not touch it.")]
+    return record_positions(year, board, sensors, "GYRO BIAS (rad/s)", positions, 30, first=3, decimals=5)
+
+def six_positions(year, board, sensors):
+    positions = [(arrow, f"Point the board's {arrow} arrow straight UP and hold it still.")
+                 for arrow in ("+X", "-X", "+Y", "-Y", "+Z", "-Z")]
+    return record_positions(year, board, sensors, "SIX-POSITION TEST (m/s^2)", positions, 10, first=0, decimals=3)
+
+# Bat 12/30/2026 - The steps that record. Every IMU gets recorded, no matter which 1 was picked
+recorders = {"Gyro Bias": gyro_bias, "Six-Position Test": six_positions}
+
+# Bat 12/30/2026 - Pick 1 IMU, then pick what to do with it
+def imu_menu(year, board, sensors):
+    title = f"ACS{year} > {board} > IMUs"
+    imus = boards.sensors_of_kind(sensors, "imu")
+    steps = ["Gyro Bias", "Six-Position Test", "Gyro Direction"]
     while True:
         choice = choose(title, imus)
         if choice is None:
             return
-        steps_menu(f"{title} > {imus[choice]}", ["Gyro Bias", "Six-Position Test", "Gyro Direction"])
+        while True:
+            step = choose(f"{title} > {imus[choice]}", steps)
+            if step is None:
+                break
+            if steps[step] not in recorders:
+                print(f"  {steps[step]}: not built yet.")
+                continue
+            try:
+                if recorders[steps[step]](year, board, sensors) is None:
+                    print("  Stopped. Nothing was kept.")
+                else:
+                    print("  Recording finished. The math and saving are not connected yet.")
+            except connection.BoardError as error:
+                print(f"\n  {error}")
 
 # Bat 12/29/2026 - Checks that every sensor works and sends new readings. IF all of the sensors have passed this check, TRUE is returned
 def check_sensors(year, board, sensors):
@@ -102,7 +156,7 @@ def board_menu(year, board):
             return
         picked = options[choice]
         if picked == "Calibrate IMUs":
-            imu_menu(f"{title} > IMUs", boards.sensors_of_kind(sensors, "imu"))
+            imu_menu(year, board, sensors)
         elif picked == "Calibrate Barometers":
             # Bat 12/29/2026 - The barometers are calibrated together because they are compared with each other
             steps_menu(f"{title} > Barometers", ["Response Check", "Pressure Offset"])
