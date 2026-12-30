@@ -28,3 +28,29 @@ def load_sensors(year, board):
 # Bat 12/29/2026 - Gives only the names of the IMUs or only the names of the barometers
 def sensors_of_kind(sensors, kind):
     return [name for name, model in sensors if models.get(model) == kind]
+
+
+
+# Bat 12/29/2026 - Makes the folder for a new year
+def add_year(year):
+    if not re.fullmatch(r"20\d\d", year):
+        raise ValueError("Type a year such as 2029.")
+    if (root / year).exists():
+        raise ValueError(f"{year} already exists.")
+    (root / year).mkdir()
+
+# Bat 12/29/2026 - Makes the folder for a new board and writes its board_names.h
+def add_board(year, board, sensors):
+    lines = ["#pragma once", '#include "sensor_name.h"', "",
+             "// Made by the calibration menu. ORDER MATTERS: 1st name = sensor 0, 2nd = sensor 1, 3rd = sensor 2",
+             f'constexpr char boardName[] = "{year}/{board}";']
+    for kind, list_name in (("imu", "imuNames"), ("barometer", "barometerNames")):
+        lines.append(f"constexpr SensorName {list_name}[] = {{")
+        lines += [f'    {{"{name}", "{model}"}},' for name, model in sensors if models[model] == kind]
+        lines.append("};")
+    folder = root / year / board
+    folder.mkdir()
+    (folder / "board_names.h").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+

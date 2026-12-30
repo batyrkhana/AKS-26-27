@@ -1,4 +1,5 @@
 # Bat 12/29/2026 - Here is the starting point for calibration menus Path: year -> board -> what to calibrate -> sensor
+import re
 import boards
 import terminal_ui as ui
 
@@ -57,22 +58,80 @@ def board_menu(year, board):
             print(f"  {picked}: not built yet.")
 
 
+# Bat 12/29/2026 - Asks for a new year and makes its folder
+def ask_new_year():
+    try:
+        boards.add_year(input("  New year, such as 2029 > ").strip())
+    except ValueError as error:
+        print(f"  {error}")
+
+# Bat 12/29/2026 - Asks for the sensors 1 at a time with sensor 0 going first
+def ask_sensors():
+    print("  Known models: " + ", ".join(boards.models))
+    print("  Add them in order, sensor 0 first. Press Enter on an empty line to finish.")
+    sensors = []
+    while True:
+        name = input("  Sensor name, such as ST_1 > ").strip()
+        if not name:
+            return sensors
+        # Bat 12/29/2026 - The Teensy has room for 19 letters, and ALL is one of its commands
+        if not re.fullmatch(r"[A-Za-z0-9_]{1,19}", name) or name == "ALL" or name in dict(sensors):
+            print("  Use a new name with up to 19 letters, numbers or _.")
+            continue
+        model = input("  Model > ").strip().upper()
+        if model not in boards.models:
+            print("  Unknown model. Add it to the models list in boards.py first.")
+            continue
+        sensors.append((name, model))
+
+# Bat 12/29/2026 - Asks for a new board and saves it
+def ask_new_board(year):
+    board = input("  Board name, such as fullscale > ").strip().lower()
+    if not re.fullmatch(r"[a-z0-9_]+", board):
+        print("  Use only letters, numbers and _.")
+        return
+    if (boards.root / year / board).exists():
+        print(f"  {board} already exists.")
+        return
+    sensors = ask_sensors()
+    if not boards.sensors_of_kind(sensors, "imu") or not boards.sensors_of_kind(sensors, "barometer"):
+        print("  Not saved: a board needs at least 1 IMU and 1 barometer.")
+        return
+    boards.add_board(year, board, sensors)
+    print("  Saved. Now add this to platformio.ini:")
+    print()
+    print(f"[env:{board}_{year}_calibration]")
+    print("extends = env:teensy41")
+    print("build_flags =")
+    print(" ${env:teensy41.build_flags}")
+    print(f" -Iconfig/calibration/{year}/{board}")
+    print("build_src_filter = ${calibration.build_src_filter}")
+
+# Bat 12/29/2026 - Shows the boards of 1 year
 def year_menu(year):
     while True:
         names = boards.list_boards(year)
-        choice = choose(f"ACS{year}", names)
+        choice = choose(f"ACS{year}", names, extra="Add a new board")
         if choice is None:
             return
-        board_menu(year, names[choice])
+        if choice == "add":
+            ask_new_board(year)
+        else:
+            board_menu(year, names[choice])
 
+# Bat 12/29/2026 - Shows the years. This is the first menu
 def main():
     ui.setup()
     while True:
         years = boards.list_years()
-        choice = choose("CALIBRATION", [f"ACS{year}" for year in years])
+        choice = choose("CALIBRATION", [f"ACS{year}" for year in years], extra="Add a year")
         if choice is None:
             return
-        year_menu(years[choice])
+        if choice == "add":
+            ask_new_year()
+        else:
+            year_menu(years[choice])
+
 
 if __name__ == "__main__":
     try:
