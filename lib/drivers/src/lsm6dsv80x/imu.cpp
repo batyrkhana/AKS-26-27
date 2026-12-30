@@ -1,6 +1,7 @@
 #ifdef ARDUINO          // Bat 12/26/2026 - This builds the file only for the Teensy
 #include <Arduino.h>
 #include "imu.h"
+#include "constants/units.h"
 
 // Bat 12/26/2026 - This stores the bus and select pin for later use
 Imu::Imu(SpiBus bus, uint8_t selectPin) : bus(bus), selectPin(selectPin) {}
@@ -87,12 +88,12 @@ ImuReading Imu::read() {
     if (allOnes || allZeros) reading.worked = false;
 
     // Bat 12/26/2026 - Turn the numbers you obtained into real units, with teh values for fs16 and fs2000 having to matchh the chosen ranges in the start()
-    reading.accelX = lsm6dsv80x_from_fs16_to_mg(accel[0]) / 1000.0f;
-    reading.accelY = lsm6dsv80x_from_fs16_to_mg(accel[1]) / 1000.0f;
-    reading.accelZ = lsm6dsv80x_from_fs16_to_mg(accel[2]) / 1000.0f;
-    reading.turnX  = lsm6dsv80x_from_fs2000_to_mdps(turn[0]) / 1000.0f;
-    reading.turnY  = lsm6dsv80x_from_fs2000_to_mdps(turn[1]) / 1000.0f;
-    reading.turnZ  = lsm6dsv80x_from_fs2000_to_mdps(turn[2]) / 1000.0f;
+    reading.accelX = lsm6dsv80x_from_fs16_to_mg(accel[0]) / 1000.0f * metersPerSecond2InOneG;   // Bat 12/29/2026 - here you also go and convert acceleration and turn rate into standardized units
+    reading.accelY = lsm6dsv80x_from_fs16_to_mg(accel[1]) / 1000.0f * metersPerSecond2InOneG;
+    reading.accelZ = lsm6dsv80x_from_fs16_to_mg(accel[2]) / 1000.0f * metersPerSecond2InOneG;
+    reading.turnX  = lsm6dsv80x_from_fs2000_to_mdps(turn[0]) / 1000.0f / degreesInOneRadian;
+    reading.turnY  = lsm6dsv80x_from_fs2000_to_mdps(turn[1]) / 1000.0f / degreesInOneRadian;
+    reading.turnZ  = lsm6dsv80x_from_fs2000_to_mdps(turn[2]) / 1000.0f / degreesInOneRadian;
 
     return reading;
 }
