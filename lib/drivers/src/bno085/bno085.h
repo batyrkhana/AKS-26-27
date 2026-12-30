@@ -14,7 +14,7 @@ class Bno085 {
         // Bat 12/26/2026 - Chip restart + enable measurements
         bool start();
 
-        // Bat 12/26/2026 - Return newest measurements in g and deg /sec
+        // Bat 12/29/2026 - Return newest measurements in m/s^2 and rad / s
         ImuReading read();
     private: 
         // Bat 12/26/2026 - Collect data (call this at each loop() )
