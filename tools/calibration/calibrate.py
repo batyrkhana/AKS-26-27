@@ -1,4 +1,6 @@
 # Bat 12/29/2026 - Here is the starting point for calibration menus Path: year -> board -> what to calibrate -> sensor
+import copy
+import save
 import msvcrt
 import re
 import time
@@ -116,8 +118,90 @@ def calculate(step, recordings, imus):
     ui.border()
     return results
 
+# Bat 12/31/2026 - All of the values for 1 sensor (the ones already saved and awaiting)
+def values_now(year, board, sensors, waiting, name):
+    saved = save.load(year, board, sensors)["sensors"].get(name, {})
+    return {**saved, **waiting.get(name, {})}
+
+# Bat 12/31/2026 - This part asks what to keep (IMPORTANT: All of the IMUs were recorded together and thus all of them can be kept)
+def keep_results(results, picked, waiting):
+    if not results:
+        print("  Nothing passed, so there is nothing to keep.")
+        return
+    while True:
+        answer = input(f"  [Enter] Keep all that passed   [1] Only {picked}   [d] Drop > ").strip().lower()
+        if answer == "d":
+            return
+        if answer == "1" and picked not in results:
+            print(f"  {picked} did not pass.")
+        elif answer in ("", "1"):
+            for name in results if answer == "" else [picked]:
+                waiting.setdefault(name, {}).update(results[name])
+            print("  Kept. Next: Verify Calibration, then Review and Save.")
+            return
+
+# Bat 12/31/2026 - Calibration values are tested against new recordings 
+# Bat 12/31/2026 - This is basically what happens: put the board in 4 positions and leave it still, for each one, the code corrects the new readings
+# Bat 12/31/2026 - correction happens like this: 1. is the gyro reading about 0? 2. is acceleration adding up to about 9.81?
+def verify_calibration(year, board, sensors, waiting, verified):
+    values = {name: values_now(year, board, sensors, waiting, name) for name in boards.sensors_of_kind(sensors, "imu")}
+    imus = {name: v for name, v in values.items() if "gyroBias" in v and "accelBias" in v}
+    if not imus:
+        print("  Nothing to verify yet. An IMU needs both Gyro Bias and the Six-Position Test.")
+        return
+    positions = ["flat on the table", "tilted about 30 deg, leaning on something", "tilted another way", "flat again"]
+    passed = {name: True for name in imus}
+    with connection.Board(year, board, sensors) as teensy:
+        for number, position in enumerate(positions, start=1):
+            print(f"\n  STEP {number} of {len(positions)}: put the board {position} and let go.")
+            if input("  Press Enter to start, or b to stop > ").strip().lower() == "b":
+                return
+            recorded = recording.record(teensy, list(passed), 5)
+            ui.heading(f"VERIFY | {position}")
+            for name, v in imus.items():
+                try:
+                    turn, gravity, good = imu_math.verify(recorded[name], v)
+                    text = f"turn {turn:.3f} deg/s   gravity off by {gravity:.4f} g"
+                except imu_math.RecordingError as error:
+                    good, text = False, str(error)
+                passed[name] = passed[name] and good
+                ui.row(f"  {name:<12} {text}   {'OK' if good else 'FAILED'}")
+            ui.border()
+    for name, good in passed.items():
+        verified.pop(name, None)
+        if good and name in waiting:
+            verified[name] = copy.deepcopy(waiting[name])
+    failed = [name for name, good in passed.items() if not good]
+    print("  Failed: " + ", ".join(failed) if failed else "  Everything passed.")
+
+# Bat 12/31/2026 - Shows the old and the new values, and then writes them after a yes
+def review_and_save(year, board, sensors, all_waiting, verified):
+    waiting = {name: v for name, v in all_waiting.items() if verified.get(name) == v}
+    skipped = [name for name in all_waiting if name not in waiting]
+    if skipped:
+        print("  Not verified yet, so not saved: " + ", ".join(skipped))
+    if not waiting:
+        print("  Nothing to save.")
+        return
+    old = save.load(year, board, sensors)
+    ui.heading("REVIEW AND SAVE")
+    for name, values in waiting.items():
+        for value_name, value in values.items():
+            before = old["sensors"].get(name, {}).get(value_name)
+            ui.row(f"  {name} {value_name}")
+            ui.row(f"      old {value_text(value_name, before) if before is not None else '   not calibrated'}")
+            ui.row(f"      new {value_text(value_name, value)}")
+    ui.border()
+    if input("  Type yes to save > ").strip().lower() != "yes":
+        print("  Not saved. The new values are still waiting.")
+        return
+    save.save(year, board, sensors, save.merge(old, waiting, time.strftime("%Y-%m-%d")))
+    for name in waiting:
+        del all_waiting[name]
+    print("  Saved.")
+
 # Bat 12/30/2026 - Pick 1 IMU, then pick what to do with it
-def imu_menu(year, board, sensors):
+def imu_menu(year, board, sensors, waiting):
     title = f"ACS{year} > {board} > IMUs"
     imus = boards.sensors_of_kind(sensors, "imu")
     steps = ["Gyro Bias", "Six-Position Test", "Gyro Direction"]
@@ -137,8 +221,7 @@ def imu_menu(year, board, sensors):
                 if recordings is None:
                     print("  Stopped. Nothing was kept.")
                     continue
-                calculate(steps[step], recordings, imus)
-                print("  Saving is not connected yet.")
+                keep_results(calculate(steps[step], recordings, imus), imus[choice], waiting)
             except connection.BoardError as error:
                 print(f"\n  {error}")
 
@@ -194,16 +277,28 @@ def live_readings(year, board, sensors):
 # Bat 12/29/2026 - Here is all that can be done with 1 board
 def board_menu(year, board):
     sensors = boards.load_sensors(year, board)
+    waiting = {}        # Bat 12/31/2026 - new values that are not saved yet
+    verified = {}       # Bat 12/31/2026 - the ones out of those that passed Verify Calibration
     title = f"ACS{year} > {board}"
     options = ["Check Sensors", "Calibrate IMUs", "Calibrate Barometers", "Board-to-Rocket Direction",
                "Verify Calibration", "Review and Save", "Live Readings"]
     while True:
         choice = choose(title, options)
         if choice is None:
+            if waiting and input("  You have unsaved values. Type yes to throw them away > ").strip().lower() != "yes":
+                continue
             return
         picked = options[choice]
         if picked == "Calibrate IMUs":
-            imu_menu(year, board, sensors)
+            imu_menu(year, board, sensors, waiting)
+        elif picked in ("Verify Calibration", "Review and Save"):
+            try:
+                if picked == "Verify Calibration":
+                    verify_calibration(year, board, sensors, waiting, verified)
+                else:
+                    review_and_save(year, board, sensors, waiting, verified)
+            except (connection.BoardError, save.SaveError, OSError) as error:
+                print(f"  {error}")
         elif picked == "Calibrate Barometers":
             # Bat 12/29/2026 - The barometers are calibrated together because they are compared with each other
             steps_menu(f"{title} > Barometers", ["Response Check", "Pressure Offset"])
