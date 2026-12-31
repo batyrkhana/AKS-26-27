@@ -69,3 +69,29 @@ def six_positions(recordings):
     if determinant(axis_map) != 1:
         raise RecordingError("The axes do not fit together. Check the arrows on the board and repeat the six positions.")
     return {"accelBias": bias, "accelScale": scale, "axisMap": axis_map}
+
+# Bat 12/31/2026 - board = axisMap * sensor
+def turn_axes(axis_map, xyz):
+    return [sum(m * v for m, v in zip(row, xyz)) for row in axis_map]
+
+# Bat 12/31/2026 - Applies the values to 1 reading. If a value is missing then it gets skipped
+def correct(numbers, values):
+    accel, turn = numbers[:3], numbers[3:]
+    if "accelBias" in values:
+        accel = [(a - b) * s for a, b, s in zip(accel, values["accelBias"], values["accelScale"])]
+    if "gyroBias" in values:
+        turn = [t - b for t, b in zip(turn, values["gyroBias"])]
+    if "axisMap" in values:
+        accel, turn = turn_axes(values["axisMap"], accel), turn_axes(values["axisMap"], turn)
+    return list(accel) + list(turn)
+
+# Bat 12/31/2026 - Angle in degrees between 2 arrows
+def angle_between(a, b):
+    cosine = sum(x * y for x, y in zip(a, b)) / (hypot(*a) * hypot(*b))
+    return degrees(acos(max(-1.0, min(1.0, cosine))))
+
+# Bat 12/31/2026 - The largest angle between 2 IMUs in any position after both were corrected. If the angle is 0, then means mounted perfectly
+def alignment(recordings_a, values_a, recordings_b, values_b):
+    return max(angle_between(correct(still_average(recordings_a[arrow]), values_a)[:3],
+                             correct(still_average(recordings_b[arrow]), values_b)[:3])
+               for arrow in recordings_a)
