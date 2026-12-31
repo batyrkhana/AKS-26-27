@@ -3,9 +3,9 @@
 #include "calibration_types.h"
 
 constexpr char calibrationBoard[] = "2027/breadboard";
-constexpr char calibrationId[]    = "6757EF79";
+constexpr char calibrationId[]    = "6FFD297F";
 
-constexpr RocketDirection boardToRocket = {false, {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
+constexpr RocketDirection boardToRocket = {true, {{0, 0, 1}, {1, 0, 0}, {0, 1, 0}}};
 
 // gyro OK, gyro bias, accel OK, accel bias, accel scale, axes OK, axis map
 constexpr ImuCalibration imuCalibrations[] = {
