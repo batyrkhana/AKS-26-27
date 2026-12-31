@@ -36,6 +36,16 @@ int main() {
     checkClose("height and speed are linked", fourState.uncertaintyAt(0, 1), 10.000006, 0.000001);
     checkClose("grid is symmetric", fourState.uncertaintyAt(1, 0), fourState.uncertaintyAt(0, 1), 0.0);
 
+    checkClose("accel 21 is used", fourState.correctWithAccel(21.0, 0.7, 4.0), 1.0, 0.0);
+    checkClose("corrected height", fourState.output().height, 1.001036, 0.000001);
+    checkClose("corrected speed", fourState.output().speed, 100.207181, 0.000001);
+    checkClose("corrected accel", fourState.output().accel, 20.718141, 0.000001);
+    checkClose("corrected bias", fourState.output().accelBias, 0.251100, 0.000001);
+
+    checkClose("accel 500 is rejected", fourState.correctWithAccel(500.0, 0.7, 4.0), 0.0, 0.0);
+    checkClose("NaN is rejected", fourState.correctWithAccel(NAN, 0.7, 4.0), 0.0, 0.0);
+    checkClose("rejected readings change nothing", fourState.output().accel, 20.718141, 0.000001);
+
     std::printf("\nFilter: %s\n%d checks failed\n", filter.name(), failedChecks);
     return failedChecks == 0 ? 0 : 1;
 }

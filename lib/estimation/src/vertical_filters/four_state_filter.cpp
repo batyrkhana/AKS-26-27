@@ -1,7 +1,12 @@
 #include "vertical_filters/four_state_filter.h"
+#include <algorithm>
+#include <cmath>
 
 // Bat 12/31/2026 - This defines the accelerometer drift over time
 static constexpr double biasNoise = 0.05;
+
+// Bat 12/31/2026 - maximum surprise is the maximum of (sensor reading - what the filter expected)
+static constexpr double maxSurprise = 250.0;
 
 // Bat 12/31/2026 - Start at zero and very unsure
 void FourStateFilter::reset() {
@@ -86,6 +91,60 @@ void FourStateFilter::growUncertainty(double dt, double processNoise) {
             uncertainty[row][col] = 0.5 * (grown[row][col] + grown[col][row]);
         }
     }
+}
+
+// Bat 12/31/2026 - Fix the estimate using one sensor reading and return false if the reading is rejected
+bool FourStateFilter::correct(const double sees[4], double reading, double noise, double limitSigma) {
+    // Bat 12/31/2026 - Step 1: throw out broken numbers
+    if (!std::isfinite(reading) || !std::isfinite(noise) || noise <= 0.0) {
+        return false;
+    }
+    const double noiseVariance = noise * noise;
+
+    // Bat 12/31/2026 - Step 2: Figure out how far is the reading from what we expected
+    double expected = 0.0;
+    for (int i = 0; i < 4; i++) {
+        expected += sees[i] * estimate[i];
+    }
+    double surprise = reading - expected;
+
+    // Bat 12/31/2026 - Step 3: Figure out how big of a surprise would be normal
+    double link[4] = {};        // Bat 12/31/2026 - How each estimate is linked to this sensor
+    for (int row = 0; row < 4; row++) {
+        for (int col = 0; col < 4; col++) {
+            link[row] += uncertainty[row][col] * sees[col];
+        }
+    }
+    double surpriseVariance = noiseVariance;
+    for (int i = 0; i < 4; i++) {
+        surpriseVariance += sees[i] * link[i];
+    }
+
+    // Bat 12/31/2026 - Step 4: Reject the reading if the reading is too far off (IF THE LIMIT IS 0 then this thing is off)
+    if (limitSigma > 0.0 && std::fabs(surprise) > limitSigma * std::sqrt(surpriseVariance)) {
+        return false;
+    }
+    surprise = std::clamp(surprise, -maxSurprise, maxSurprise);
+
+    // Bat 12/31/2026 - Step 5: Move all four estimates
+    double gain[4] = {};
+    for (int i = 0; i < 4; i++) {
+        gain[i] = link[i] / surpriseVariance;
+        estimate[i] += gain[i] * surprise;
+    }
+    return true;
+}
+
+// Bat 12/31/2026 - Accelerometer correction uses the accelerometer real acceleration + bias 
+bool FourStateFilter::correctWithAccel(double accel, double noise, double limitSigma) {
+    const double sees[4] = {0.0, 0.0, 1.0, 1.0};
+    return correct(sees, accel, noise, limitSigma);
+}
+
+// Bat 12/31/2026 - Barometer sees only height
+bool FourStateFilter::correctWithHeight(double height, double noise, double limitSigma) {
+    const double sees[4] = {1.0, 0.0, 0.0, 0.0};
+    return correct(sees, height, noise, limitSigma);
 }
 
 double FourStateFilter::uncertaintyAt(int row, int col) const {
