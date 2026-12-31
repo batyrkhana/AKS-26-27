@@ -1,4 +1,5 @@
 #include "debug_print.h"
+#include "trust_table.h"
 #include "vertical_filter.h"
 #include "vertical_filters/four_state_filter.h"
 
@@ -70,6 +71,25 @@ int main() {
     // Bat 12/31/2026 - A barometer speed should pull the speed toward it
     checkClose("speed 0.2 is used", filter.correctSpeed(0.2, 0.1), 1.0, 0.0);
     checkClose("speed moves up", filter.output().speed > 0.0, 1.0, 0.0);
+
+    const FilterTrust ground = trustFor(Phase::Ground, false);
+    checkClose("ground trusts the barometer more", ground.baroNoiseScale, 0.75, 0.0);
+    checkClose("ground expects little movement", ground.processNoiseScale, 0.4, 0.0);
+
+    const FilterTrust burn = trustFor(Phase::Burn, false);
+    checkClose("burn trusts accel less", burn.accelNoiseScale, 2.2, 0.0);
+    checkClose("burn trusts the barometer less", burn.baroNoiseScale, 3.0, 0.0);
+    checkClose("burn expects fast changes", burn.processNoiseScale, 2.5, 0.0);
+
+    const FilterTrust coast = trustFor(Phase::Coast, false);
+    checkClose("coast is normal", coast.accelNoiseScale * coast.baroNoiseScale * coast.processNoiseScale, 1.0, 0.0);
+    checkClose("overshoot matches coast", trustFor(Phase::Overshoot, false).baroNoiseScale, coast.baroNoiseScale, 0.0);
+    checkClose("descent trusts accel less", trustFor(Phase::Descent, false).accelNoiseScale, 1.2, 0.0);
+
+    const FilterTrust moving = trustFor(Phase::Coast, true);
+    checkClose("moving tabs: trust the barometer less", moving.baroNoiseScale, 3.0, 0.0);
+    checkClose("moving tabs: stricter limit", moving.baroLimitSigma, 2.5, 0.0);
+    checkClose("unknown state acts like coast", trustFor(static_cast<Phase>(99), false).baroNoiseScale, 1.0, 0.0);
 
     std::printf("\nFilter: %s\n%d checks failed\n", filter.name(), failedChecks);
     return failedChecks == 0 ? 0 : 1;
