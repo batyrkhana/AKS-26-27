@@ -3,6 +3,7 @@
 #include "board_clock.h"
 #include "sensing.h"
 #include "flight_loop.h"
+#include "calibration.h"
 
 
 uint64_t timeLastPrint = 0; 
@@ -32,6 +33,20 @@ void printStatus() {
     i, imu.accelX, imu.accelY, imu.accelZ, imu.turnX, imu.turnY, imu.turnZ,
     (unsigned long)imu.newCount, imu.worked ? "OK" : "BAD");
   }
+
+  // Bat 12/31/2026 - IMU readings post calibration, NOT READY = this IMU has no axis map yet
+  const SensorFrame& corrected = flightData().corrected;
+  for (int i = 0; i < imuCount; i++) {
+    const ImuReading& imu = corrected.imus[i];
+    Serial.printf("IMU %d corrected    %6.2f %6.2f %6.2f turn (rad/s): %7.3f %7.3f %7.3f  %s\n",
+      i, imu.accelX, imu.accelY, imu.accelZ, imu.turnX, imu.turnY, imu.turnZ, imu.worked ? "OK" : "NOT READY");
+  }
+  for (int i = 0; i < barometerCount; i++) {
+    Serial.printf("Barometer %d corrected: %8.1f Pa\n", i, corrected.barometers[i].pressurePa);
+  }
+
+  // Bat 12/31/2026 - The calibration tool reads this line to check which values are running
+  Serial.printf("CALIBRATION,%s,%s\n", calibrationBoard, calibrationId);
 }
 
 void setup() {
