@@ -3,7 +3,7 @@
 #include "calibration_types.h"
 
 constexpr char calibrationBoard[] = "2027/breadboard";
-constexpr char calibrationId[]    = "A818FAD8";
+constexpr char calibrationId[]    = "6757EF79";
 
 constexpr RocketDirection boardToRocket = {false, {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
 
@@ -16,7 +16,7 @@ constexpr ImuCalibration imuCalibrations[] = {
 
 // offset OK, offset
 constexpr BarometerCalibration barometerCalibrations[] = {
-    {false, 0.0f},  // BMP390_1
-    {false, 0.0f},  // BMP390_2
-    {false, 0.0f},  // BMP390_3
+    {true, -14.8326223f},  // BMP390_1
+    {true, 7.17393359f},  // BMP390_2
+    {true, 7.6586887f},  // BMP390_3
 };

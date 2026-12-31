@@ -10,6 +10,7 @@ import recording
 import terminal_ui as ui
 import itertools
 import imu_math
+import barometer_math
 
 # Bat 12/29/2026 - Draws a numbered menu and returns the choice, to go back it would be NONE
 def choose(title, options, extra=None):
@@ -81,6 +82,8 @@ def by_arrow(recordings, name):
 
 # Bat 12/30/2026 - Shows an axis map as words, such as X=+Y: the board's X is the sensor's Y
 def value_text(value_name, value):
+    if value_name == "pressureOffset":
+        return f"{value:10.1f} Pa"
     if value_name != "axisMap":
         return "".join(f"{n:10.5f}" for n in value)
     parts = []
@@ -144,13 +147,14 @@ def keep_results(results, picked, waiting):
 # Bat 12/31/2026 - This is basically what happens: put the board in 4 positions and leave it still, for each one, the code corrects the new readings
 # Bat 12/31/2026 - correction happens like this: 1. is the gyro reading about 0? 2. is acceleration adding up to about 9.81?
 def verify_calibration(year, board, sensors, waiting, verified):
-    values = {name: values_now(year, board, sensors, waiting, name) for name in boards.sensors_of_kind(sensors, "imu")}
+    values = {name: values_now(year, board, sensors, waiting, name) for name, model in sensors}
     imus = {name: v for name, v in values.items() if "gyroBias" in v and "accelBias" in v}
-    if not imus:
+    barometers = {name: v for name, v in values.items() if "pressureOffset" in v}
+    if not imus and not barometers:
         print("  Nothing to verify yet. An IMU needs both Gyro Bias and the Six-Position Test.")
         return
     positions = ["flat on the table", "tilted about 30 deg, leaning on something", "tilted another way", "flat again"]
-    passed = {name: True for name in imus}
+    passed = {name: True for name in [*imus, *barometers]}    
     with connection.Board(year, board, sensors) as teensy:
         for number, position in enumerate(positions, start=1):
             print(f"\n  STEP {number} of {len(positions)}: put the board {position} and let go.")
@@ -166,6 +170,14 @@ def verify_calibration(year, board, sensors, waiting, verified):
                     good, text = False, str(error)
                 passed[name] = passed[name] and good
                 ui.row(f"  {name:<12} {text}   {'OK' if good else 'FAILED'}")
+            try:
+                results = barometer_math.verify(recorded, barometers) if barometers else {}
+            except barometer_math.PressureError as error:
+                results = {name: (0.0, False) for name in barometers}
+                ui.row(f"  Barometers: {error}")
+            for name, (left, good) in results.items():
+                passed[name] = passed[name] and good
+                ui.row(f"  {name:<12} {left:+.1f} Pa from the middle one   {'OK' if good else 'FAILED'}")
             ui.border()
     for name, good in passed.items():
         verified.pop(name, None)
@@ -199,6 +211,67 @@ def review_and_save(year, board, sensors, all_waiting, verified):
     for name in waiting:
         del all_waiting[name]
     print("  Saved.")
+
+# Bat 12/31/2026 - Asks for a number such as a height
+def ask_number(question, default):
+    while True:
+        answer = input(question).strip()
+        if not answer:
+            return default
+        try:
+            number = float(answer)
+            if number > 0:
+                return number
+        except ValueError:
+            pass
+        print("  Type a number above 0.")
+
+# Bat 12/31/2026 - Determination function for a failed barometer if it fails the stair test
+def pressure_response(year, board, sensors):
+    names = boards.sensors_of_kind(sensors, "barometer")
+    height = ask_number("  How many meters up are the stairs? [Enter] for 3 > ", 3.0)
+    with connection.Board(year, board, sensors) as teensy:
+        input("  Stand at the BOTTOM and hold the board still. Press Enter > ")
+        bottom = recording.record(teensy, names, 10)
+        input("  Now climb, and hold the board still at the TOP. Press Enter > ")
+        top = recording.record(teensy, names, 10)
+    results, expected = barometer_math.response_check(bottom, top, height)
+    ui.heading("RESPONSE CHECK", f"Expected drop: about {expected:.0f} Pa")
+    for name, (drop, passed) in results.items():
+        ui.row(f"  {name:<12} dropped {drop:6.1f} Pa   {'OK' if passed else 'FAILED: does not follow'}")
+    ui.border()
+    return [name for name, (drop, passed) in results.items() if passed]
+
+# Bat 12/31/2026 - To measure the pressure offset you hold the barometers 60 s side by side in still air
+def pressure_offset(year, board, sensors, names, waiting):
+    reference = ask_number("  Trusted pressure in Pa at this exact height? [Enter] if you have none > ", None)
+    input("  Put the board down in still air. Press Enter > ")
+    with connection.Board(year, board, sensors) as teensy:
+        recorded = recording.record(teensy, names, 60)
+    results = barometer_math.pressure_offsets(recorded, reference)
+    ui.heading("PRESSURE OFFSET", None if reference else "RELATIVE ONLY: they now agree with each other")
+    for name, values in results.items():
+        ui.row(f"  {name:<12} pressureOffset{value_text('pressureOffset', values['pressureOffset'])}")
+    ui.border()
+    if input("  [Enter] Keep   [d] Drop > ").strip().lower() != "d":
+        waiting.update(results)
+        print("  Kept. Next: Verify Calibration, then Review and Save.")
+
+def barometer_menu(year, board, sensors, waiting):
+    follows = []        # Bat 12/31/2026 - List of barometers that have passed the stair test while the barometer menu has been open
+    while True:
+        choice = choose(f"ACS{year} > {board} > Barometers", ["Response Check", "Pressure Offset"])
+        if choice is None:
+            return
+        try:
+            if choice == 0:
+                follows = pressure_response(year, board, sensors)
+            elif not follows:
+                print("  Do the Response Check first.")
+            else:
+                pressure_offset(year, board, sensors, follows, waiting)
+        except (connection.BoardError, barometer_math.PressureError) as error:
+            print(f"\n  {error}")
 
 # Bat 12/30/2026 - Pick 1 IMU, then pick what to do with it
 def imu_menu(year, board, sensors, waiting):
@@ -301,7 +374,7 @@ def board_menu(year, board):
                 print(f"  {error}")
         elif picked == "Calibrate Barometers":
             # Bat 12/29/2026 - The barometers are calibrated together because they are compared with each other
-            steps_menu(f"{title} > Barometers", ["Response Check", "Pressure Offset"])
+            barometer_menu(year, board, sensors, waiting)
         elif picked in ("Check Sensors", "Live Readings"):
             try:
                 if picked == "Check Sensors":
