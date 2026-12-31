@@ -1,5 +1,5 @@
 # Bat 12/29/2026 - The following is the communication layer to the Teensy when conecting over usb, the teensy is running the calibration program (bench_calibration.cpp)
-# Bat 12/29/2026 - If you are feeling inquisitive here are some cool things to take back to your ACMS or computing class!
+# Bat 12/29/2026 - If you are feeling inquisitive here are some cool things to take back to your ACMS or computing class :P
 # Bat 12/29/2026 - Magic methods are something like __init__ or __enter__ and basiclaly what happens is the following
 # Bat 12/29/2026 - writing Board() calls __init__ and opens the USB port to check if the board is correct
 # Bat 12/29/2026 - at a with block, the __enter__ magic method is called returning self which is the Teensy! OOOOOHHHHH
