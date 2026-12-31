@@ -6,6 +6,8 @@ import boards
 import connection
 import recording
 import terminal_ui as ui
+import itertools
+import imu_math
 
 # Bat 12/29/2026 - Draws a numbered menu and returns the choice, to go back it would be NONE
 def choose(title, options, extra=None):
@@ -71,6 +73,49 @@ def six_positions(year, board, sensors):
 # Bat 12/30/2026 - The steps that record. Every IMU gets recorded, no matter which 1 was picked
 recorders = {"Gyro Bias": gyro_bias, "Six-Position Test": six_positions}
 
+# Bat 12/30/2026 - Takes 1 sensor out of the six recordings: {"+X": its readings, "-X": ...}
+def by_arrow(recordings, name):
+    return {arrow: recorded[name] for arrow, recorded in recordings.items()}
+
+# Bat 12/30/2026 - Shows an axis map as words, such as X=+Y: the board's X is the sensor's Y
+def value_text(value_name, value):
+    if value_name != "axisMap":
+        return "".join(f"{n:10.5f}" for n in value)
+    parts = []
+    for letter, row in zip("XYZ", value):
+        axis = next(i for i in range(3) if row[i])
+        parts.append(f"{letter}={'+' if row[axis] > 0 else '-'}{'XYZ'[axis]}")
+    return "   " + "  ".join(parts)
+
+maxAlignment = 2    # Bat 12/30/2026 - # degrees between 2 IMUs
+
+# Bat 12/30/2026 - Shows the angle between each pair of IMUs given now that they share the board's axes
+def show_alignment(recordings, results):
+    for a, b in itertools.combinations(results, 2):
+        angle = imu_math.alignment(by_arrow(recordings, a), results[a], by_arrow(recordings, b), results[b])
+        ui.row(f"  {a} and {b}: {angle:.1f} deg apart {'OK' if angle <= maxAlignment else 'WARNING: crooked'}")
+
+# Bat 12/30/2026 - Turns the recordings of 1 step into values for every IMU: {sensor: {value name: value}}
+# Bat 12/30/2026 - If an imu fails, its failure reason is displayed and it is not used
+def calculate(step, recordings, imus):
+    results = {}
+    ui.heading(f"{step.upper()} | RESULTS")
+    for name in imus:
+        try:
+            if step == "Gyro Bias":
+                results[name] = imu_math.gyro_bias(recordings["still"][name])
+            else:
+                results[name] = imu_math.six_positions(by_arrow(recordings, name))
+        except imu_math.RecordingError as error:
+            ui.row(f"  {name:<12} FAILED: {error}")
+            continue
+        for value_name, value in results[name].items():
+            ui.row(f"  {name:<12} {value_name:<11}{value_text(value_name, value)}")
+    if step == "Six-Position Test":
+        show_alignment(recordings, results)
+    ui.border()
+    return results
+
 # Bat 12/30/2026 - Pick 1 IMU, then pick what to do with it
 def imu_menu(year, board, sensors):
     title = f"ACS{year} > {board} > IMUs"
@@ -88,10 +133,12 @@ def imu_menu(year, board, sensors):
                 print(f"  {steps[step]}: not built yet.")
                 continue
             try:
-                if recorders[steps[step]](year, board, sensors) is None:
+                recordings = recorders[steps[step]](year, board, sensors)
+                if recordings is None:
                     print("  Stopped. Nothing was kept.")
-                else:
-                    print("  Recording finished. The math and saving are not connected yet.")
+                    continue
+                calculate(steps[step], recordings, imus)
+                print("  Saving is not connected yet.")
             except connection.BoardError as error:
                 print(f"\n  {error}")
 
