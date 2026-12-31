@@ -2,6 +2,7 @@
 #include "board_clock.h"
 #include "settings.h"
 #include "sensing.h"
+#include "apply_calibration.h"
 
 static LoopTimer timer(timeUsBetweenFlightLoops);
 static AcsContext data = {};
@@ -12,6 +13,7 @@ static AcsContext data = {};
 static void runSyncTasks(){
     // Bat 12/28/2026 - 1. Obtain readings
     readSensors(data.sensors);
+    applyCalibration(data.sensors, data.corrected);
     // Bat 12/28/2026 - 2. Log raw data
     // Bat 12/28/2026 - 3. Filter: find height, speed, acceleration and tilt (use quaternions and kalman filters)
     // Bat 12/28/2026 - 4. Flight State determination

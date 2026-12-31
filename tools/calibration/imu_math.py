@@ -95,3 +95,14 @@ def alignment(recordings_a, values_a, recordings_b, values_b):
     return max(angle_between(correct(still_average(recordings_a[arrow]), values_a)[:3],
                              correct(still_average(recordings_b[arrow]), values_b)[:3])
                for arrow in recordings_a)
+
+# Bat 12/31/2026 - IMPORTANT TENTATIVE: LIMITS ARE 0.1 deg/s and 0.02 g
+maxTurnLeft = radians(0.1)
+maxGravityLeft = 0.02 * gravity
+
+# Bat 12/31/2026 - Takes a new still recording outputting the largest turn rate in deg/s, the gravity error in g, and pass status
+def verify(readings, values):
+    corrected = correct(still_average(readings), values)
+    turn_left = max(abs(t) for t in corrected[3:])
+    gravity_left = abs(hypot(*corrected[:3]) - gravity)
+    return degrees(turn_left), gravity_left / gravity, turn_left <= maxTurnLeft and gravity_left <= maxGravityLeft

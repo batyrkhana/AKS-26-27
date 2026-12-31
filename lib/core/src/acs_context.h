@@ -14,4 +14,5 @@ struct SensorFrame {
 // Bat 12/28/2026 - All of the data in 1 loop
 struct AcsContext {
     SensorFrame sensors;
+    SensorFrame corrected;  // Bat 12/31/2026 - These are post calibration readings that will be passed into filter
 };
