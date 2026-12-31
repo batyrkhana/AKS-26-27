@@ -28,7 +28,7 @@ void printStatus() {
   // Bat 12/28/2026 - Display all of the imu readings
   for (int i = 0; i < imuCount; i++) {
     const ImuReading& imu = sensors.imus[i];
-    Serial.printf("IMU %d accel (g) %6.2f %6.2f %6.2f turn (deg/s): %7.1f %7.1f %7.1f  new: %lu %s\n", 
+    Serial.printf("IMU %d accel (m/s2) %6.2f %6.2f %6.2f turn (rad/s): %7.3f %7.3f %7.3f  new: %lu %s\n", 
     i, imu.accelX, imu.accelY, imu.accelZ, imu.turnX, imu.turnY, imu.turnZ,
     (unsigned long)imu.newCount, imu.worked ? "OK" : "BAD");
   }
