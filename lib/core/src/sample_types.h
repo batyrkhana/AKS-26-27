@@ -16,6 +16,6 @@ struct ImuReading {
     bool isNew;
     uint64_t timeUs;
     uint32_t newCount;
-    float accelX, accelY, accelZ;   // Bat 12/28/2026 - Units: in g, where 1g is gravity
-    float turnX, turnY, turnZ;      // Bat 12/28/2026 - Units: degrees per second
+    float accelX, accelY, accelZ;   // Bat 12/28/2026 - Units: m/s^2, where 1 g is 9.80665
+    float turnX, turnY, turnZ;      // Bat 12/28/2026 - Units: radians per second
 };
