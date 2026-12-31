@@ -31,3 +31,41 @@ def gyro_bias(readings):
     if max(abs(b) for b in bias) > maxGyroBias:
         raise RecordingError("The gyro is too far from 0. The board was turning, or this gyro is broken.")
     return {"gyroBias": bias}
+
+gravity = 9.80665
+maxGravityError = 1.5       # Bat 12/31/2026 - m/s^2, how far the axis pointing up may be from 9.81
+maxSideways = 2.0           # Bat 12/31/2026 - m/s^2, the most the other 2 axes may read
+
+# Bat 12/31/2026 - Finds which sensor axis points up, returning 2 values: (the axis X/Y/Z as either 0/1/2) AND also the direction (+1 or -1)
+def axis_pointing_up(accel, arrow):
+    axis = max(range(3), key=lambda i: abs(accel[i]))
+    sideways = max(abs(accel[i]) for i in range(3) if i != axis)
+    if abs(abs(accel[axis]) - gravity) > maxGravityError or sideways > maxSideways:
+        raise RecordingError(f"{arrow} up: no axis reads close to 9.81. Hold the arrow straight up. "
+                             "If it was straight, this sensor is crooked or broken.")
+    return axis, 1 if accel[axis] > 0 else -1
+
+# Bat 12/31/2026 - The determinant is +1 for a real chip and -1 for a mirrored one that cannot exist
+def determinant(m):
+    return (m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+          - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+          + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]))
+
+# Bat 12/31/2026 - recordings = {"+X": readings with the board's +X arrow up, "-X": ..., and so on}
+# Bat 12/31/2026 - axisMap: each row is 1 board axis, and says which sensor axis it is: board = axisMap * sensor
+def six_positions(recordings):
+    bias, scale = [0.0] * 3, [1.0] * 3
+    axis_map = [[0] * 3 for _ in range(3)]
+    for row, letter in enumerate("XYZ"):
+        plus = still_average(recordings[f"+{letter}"])[:3]
+        minus = still_average(recordings[f"-{letter}"])[:3]
+        axis, sign = axis_pointing_up(plus, f"+{letter}")
+        if axis_pointing_up(minus, f"-{letter}") != (axis, -sign):
+            raise RecordingError(f"+{letter} and -{letter} are not opposites. Repeat the six positions in order.")
+        axis_map[row][axis] = sign
+        up, down = (plus[axis], minus[axis]) if sign > 0 else (minus[axis], plus[axis])
+        bias[axis] = (up + down) / 2
+        scale[axis] = 2 * gravity / (up - down)
+    if determinant(axis_map) != 1:
+        raise RecordingError("The axes do not fit together. Check the arrows on the board and repeat the six positions.")
+    return {"accelBias": bias, "accelScale": scale, "axisMap": axis_map}
