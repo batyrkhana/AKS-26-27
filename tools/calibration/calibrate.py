@@ -84,7 +84,7 @@ def by_arrow(recordings, name):
 def value_text(value_name, value):
     if value_name == "pressureOffset":
         return f"{value:10.1f} Pa"
-    if value_name != "axisMap":
+    if value_name not in ("axisMap", "boardToRocket"):
         return "".join(f"{n:10.5f}" for n in value)
     parts = []
     for letter, row in zip("XYZ", value):
@@ -186,9 +186,20 @@ def verify_calibration(year, board, sensors, waiting, verified):
     failed = [name for name, good in passed.items() if not good]
     print("  Failed: " + ", ".join(failed) if failed else "  Everything passed.")
 
+# Reads which calibration the flight program is running, and compares it with the saved files
+def compare_with_teensy(year, board, sensors):
+    if not save.files_agree(year, board, sensors):
+        print("  The 2 saved files are different from each other. Calibrate and save again, or get them from Git.")
+        return
+    saved = (f"{year}/{board}", save.calibration_id(save.load(year, board, sensors)))
+    running = connection.running_calibration()
+    print(f"  Saved:   {saved[0]}  {saved[1]}")
+    print(f"  Running: {running[0]}  {running[1]}")
+    print("  MATCH" if running == saved else "  NOT THE SAME. Upload the flight program for this board again.")
+
 # Bat 12/31/2026 - Shows the old and the new values, and then writes them after a yes
 def review_and_save(year, board, sensors, all_waiting, verified):
-    waiting = {name: v for name, v in all_waiting.items() if verified.get(name) == v}
+    waiting = {name: v for name, v in all_waiting.items() if name == "boardToRocket" or verified.get(name) == v}
     skipped = [name for name in all_waiting if name not in waiting]
     if skipped:
         print("  Not verified yet, so not saved: " + ", ".join(skipped))
@@ -198,8 +209,11 @@ def review_and_save(year, board, sensors, all_waiting, verified):
     old = save.load(year, board, sensors)
     ui.heading("REVIEW AND SAVE")
     for name, values in waiting.items():
+        saved = old["sensors"].get(name, {})
+        if name == "boardToRocket":     # belongs to the whole board, not to 1 sensor
+            name, values, saved = "Board", {name: values}, old
         for value_name, value in values.items():
-            before = old["sensors"].get(name, {}).get(value_name)
+            before = saved.get(value_name)
             ui.row(f"  {name} {value_name}")
             ui.row(f"      old {value_text(value_name, before) if before is not None else '   not calibrated'}")
             ui.row(f"      new {value_text(value_name, value)}")
@@ -210,7 +224,7 @@ def review_and_save(year, board, sensors, all_waiting, verified):
     save.save(year, board, sensors, save.merge(old, waiting, time.strftime("%Y-%m-%d")))
     for name in waiting:
         del all_waiting[name]
-    print("  Saved.")
+    print("  Saved. Upload the flight program, then use Compare with Teensy.")
 
 # Bat 12/31/2026 - Asks for a number such as a height
 def ask_number(question, default):
@@ -273,6 +287,69 @@ def barometer_menu(year, board, sensors, waiting):
         except (connection.BoardError, barometer_math.PressureError) as error:
             print(f"\n  {error}")
 
+# Bat 12/31/2026 - Find IMU's that can be tested
+def ready_imus(year, board, sensors, waiting):
+    values = {name: values_now(year, board, sensors, waiting, name) for name in boards.sensors_of_kind(sensors, "imu")}
+    return {name: v for name, v in values.items() if "gyroBias" in v and "axisMap" in v}
+
+# Bat 12/31/2026 - Test the IMU's turning directions
+def gyro_direction(year, board, sensors, waiting):
+    ready = ready_imus(year, board, sensors, waiting)
+    if not ready:
+        print("  Do Gyro Bias and the Six-Position Test first.")
+        return
+    with connection.Board(year, board, sensors) as teensy:
+        for axis, letter in enumerate("XYZ"):
+            print(f"\n  Point the +{letter} arrow at your eyes. After the countdown starts, turn the board 90 deg")
+            print("  counterclockwise within 8 seconds, then hold it still.")
+            if input("  Press Enter to start, or b to stop > ").strip().lower() == "b":
+                return
+            recorded = recording.record(teensy, list(ready), 8, doing="Turn it")
+            ui.heading(f"GYRO DIRECTION | +{letter} (degrees turned)")
+            for name, values in ready.items():
+                try:
+                    turned = imu_math.degrees_turned(recorded[name], values)
+                    result = "OK" if imu_math.turn_passed(turned, axis) else "FAILED"
+                    ui.row(f"  {name:<12}" + "".join(f"{n:8.0f}" for n in turned) + f"   {result}")
+                except imu_math.RecordingError as error:
+                    ui.row(f"  {name:<12} FAILED: {error}")
+            ui.border()
+
+maxNoseAngle = 10       # Bat 12/31/2026 - degrees
+
+# Bat 12/31/2026 - Saves which board arrow points at the nose, after checking it with the nose held up
+def rocket_direction(year, board, sensors, waiting):
+    ready = ready_imus(year, board, sensors, waiting)
+    if not ready:
+        print("  Do Gyro Bias and the Six-Position Test first.")
+        return
+    arrows = ["+X", "-X", "+Y", "-Y", "+Z", "-Z"]
+    choice = choose("WHICH BOARD ARROW POINTS AT THE NOSE?", arrows)
+    if choice is None:
+        return
+    rocket_map = imu_math.board_to_rocket(arrows[choice])
+    if input("  Hold the rocket with its nose straight up. Press Enter, or b to stop > ").strip().lower() == "b":
+        return
+    with connection.Board(year, board, sensors) as teensy:
+        recorded = recording.record(teensy, list(ready), 5)
+    passed = True
+    ui.heading("BOARD-TO-ROCKET DIRECTION")
+    for name, values in ready.items():
+        try:
+            angle = imu_math.nose_angle(recorded[name], values, rocket_map)
+            good = angle <= maxNoseAngle
+            ui.row(f"  {name:<12} nose is {angle:.1f} deg from up   {'OK' if good else 'FAILED'}")
+        except imu_math.RecordingError as error:
+            good = False
+            ui.row(f"  {name:<12} FAILED: {error}")
+        passed = passed and good
+    ui.border()
+    if passed:
+        waiting["boardToRocket"] = rocket_map
+        print("  Kept. Use Review and Save to save it.")
+    else:
+        print("  Not kept. Check the arrow you picked and hold the nose straight up.")
+
 # Bat 12/30/2026 - Pick 1 IMU, then pick what to do with it
 def imu_menu(year, board, sensors, waiting):
     title = f"ACS{year} > {board} > IMUs"
@@ -286,10 +363,10 @@ def imu_menu(year, board, sensors, waiting):
             step = choose(f"{title} > {imus[choice]}", steps)
             if step is None:
                 break
-            if steps[step] not in recorders:
-                print(f"  {steps[step]}: not built yet.")
-                continue
             try:
+                if steps[step] == "Gyro Direction":
+                    gyro_direction(year, board, sensors, waiting)
+                    continue
                 recordings = recorders[steps[step]](year, board, sensors)
                 if recordings is None:
                     print("  Stopped. Nothing was kept.")
@@ -354,7 +431,7 @@ def board_menu(year, board):
     verified = {}       # Bat 12/31/2026 - the ones out of those that passed Verify Calibration
     title = f"ACS{year} > {board}"
     options = ["Check Sensors", "Calibrate IMUs", "Calibrate Barometers", "Board-to-Rocket Direction",
-               "Verify Calibration", "Review and Save", "Live Readings"]
+               "Verify Calibration", "Review and Save", "Live Readings", "Compare with Teensy"]
     while True:
         choice = choose(title, options)
         if choice is None:
@@ -364,10 +441,14 @@ def board_menu(year, board):
         picked = options[choice]
         if picked == "Calibrate IMUs":
             imu_menu(year, board, sensors, waiting)
-        elif picked in ("Verify Calibration", "Review and Save"):
+        elif picked in ("Board-to-Rocket Direction", "Verify Calibration", "Review and Save", "Compare with Teensy"):
             try:
-                if picked == "Verify Calibration":
+                if picked == "Board-to-Rocket Direction":
+                    rocket_direction(year, board, sensors, waiting)
+                elif picked == "Verify Calibration":
                     verify_calibration(year, board, sensors, waiting, verified)
+                elif picked == "Compare with Teensy":
+                    compare_with_teensy(year, board, sensors)
                 else:
                     review_and_save(year, board, sensors, waiting, verified)
             except (connection.BoardError, save.SaveError, OSError) as error:

@@ -106,3 +106,34 @@ def verify(readings, values):
     turn_left = max(abs(t) for t in corrected[3:])
     gravity_left = abs(hypot(*corrected[:3]) - gravity)
     return degrees(turn_left), gravity_left / gravity, turn_left <= maxTurnLeft and gravity_left <= maxGravityLeft
+
+# Bat 12/31/2026 - Add up turn rate x time so you get how many degrees the board turned around each board axis
+def degrees_turned(readings, values):
+    if len(readings) < minReadings:
+        raise RecordingError(f"Only {len(readings)} readings arrived, {minReadings} are needed. Check the wiring.")
+    turned = [0.0] * 3
+    for (_, time_before, before), (_, time_now, now) in zip(readings, readings[1:]):
+        seconds = (time_now - time_before) % 2**32 / 1e6    # The Teensy's clock restarts at 2^32 us, about every 71 min
+        for i, (a, b) in enumerate(zip(correct(before, values)[3:], correct(now, values)[3:])):
+            turned[i] += degrees((a + b) / 2 * seconds)
+    return turned
+
+# Bat 12/31/2026 - Turning by hand is not exact, so this only checks the direction: about +90 on 1 axis and little on the others
+def turn_passed(turned, axis):
+    return 70 <= turned[axis] <= 110 and all(abs(turned[i]) <= 25 for i in range(3) if i != axis)
+
+# Bat 12/31/2026 - nose = the board arrow that points at the rocket's nose. This gives rocket = map * board with rocket +Z out of the nose
+# Bat 12/31/2026 - Here is basically the logic behind how the rocket's sideways directions are determined after declaring which axis is the nose
+# Bat 12/31/2026 - Here is the general rule: go thru the letters in a circle: x->y->z and back to x and whatever is after the nose's letter becomes rocket x and the following is rocket y
+def board_to_rocket(nose):
+    axis, sign = "XYZ".index(nose[1]), 1 if nose[0] == "+" else -1
+    z, x = [0, 0, 0], [0, 0, 0]
+    z[axis] = sign
+    x[(axis + 1) % 3] = 1
+    y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]]
+    return [x, y, z]
+
+# Bat 12/31/2026 - Degrees between the rocket's nose and straight up
+def nose_angle(readings, values, rocket_map):
+    accel = correct(still_average(readings), values)[:3]
+    return angle_between(turn_axes(rocket_map, accel), [0, 0, 1])

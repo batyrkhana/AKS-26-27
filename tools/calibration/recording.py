@@ -5,7 +5,7 @@ import terminal_ui as ui
 settleSeconds = 1       # Bat 12/30/2026 - The first second is thrown away so the board can stop shaking
 
 # Bat 12/30/2026 - Returns every new reading as {sensor name: [(name, time in us, [numbers]), ...]}
-def record(teensy, names, seconds):
+def record(teensy, names, seconds, doing="Hold still"):
     recorded = {name: [] for name in names}
     start = time.monotonic()
     last_shown = None
@@ -15,11 +15,11 @@ def record(teensy, names, seconds):
             break
         left = "wait" if passed < 0 else f"{seconds - passed:.0f} s left"
         if left != last_shown:
-            print(f"\r  Hold still... {left}", end="      ", flush=True)
+            print(f"\r  {doing}... {left}", end="      ", flush=True)
             last_shown = left
         if passed >= 0 and reading and reading[0] in recorded:
             recorded[reading[0]].append(reading)
-    print("\r  Recorded.                          ")
+    print("\r  Recorded.                          ")    
     return recorded
 
 # Bat 12/30/2026 - Averages each number of 1 sensor, such as x, y and z

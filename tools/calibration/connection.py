@@ -24,6 +24,20 @@ def find_port():
         raise BoardError("More than 1 Teensy found. Unplug the others.")
     return ports[0]
 
+# Listens to the FLIGHT program, which prints CALIBRATION,<board>,<id> once a second. Gives (board, id)
+def running_calibration(seconds=4):
+    port = find_port()
+    try:
+        with serial.Serial(port, 115200, timeout=1) as usb:
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                parts = usb.readline().decode("ascii", errors="replace").strip().split(",")
+                if parts[0] == "CALIBRATION" and len(parts) == 3:
+                    return parts[1], parts[2]
+    except serial.SerialException:
+        raise BoardError(f"{port} is busy or was unplugged. Close the serial monitor and try again.") from None
+    raise BoardError("No calibration line arrived. Upload the flight program first.")
+
 class Board:
     # Bat 12/29/2026 - Opens the USB port and makes sure that this is the board picked in the menu
     def __init__(self, year, board, sensors):
