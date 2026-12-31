@@ -8,8 +8,10 @@ class FourStateFilter {
         void setEstimate(double height, double speed, double accel, double bias);
         void predict(double dt, double processNoise);
         FilterOutput output() const;
+        double uncertaintyAt(int row, int col) const;   // Bat 12/31/2026 - used for testing
 
     private:
-        double estimate[4] = {};            // Height, speed, acceleration, bias
-        double uncertainty[4][4] = {};      // How unsure the filter is about each one
+        void growUncertainty(double dt, double processNoise);
+        double estimate[4] = {};            // Bat 12/31/2026 - Height, speed, acceleration, bias
+        double uncertainty[4][4] = {};      // Bat 12/31/2026 - How unsure the filter is about each one
 };

@@ -29,6 +29,13 @@ int main() {
     checkClose("predicted accel", fourState.output().accel, 20.0, 0.000001);
     checkClose("predicted bias", fourState.output().accelBias, 0.0, 0.000001);
 
+    checkClose("height uncertainty", fourState.uncertaintyAt(0, 0), 1000.1, 0.000001);
+    checkClose("speed uncertainty", fourState.uncertaintyAt(1, 1), 1000.001144, 0.000001);
+    checkClose("accel uncertainty", fourState.uncertaintyAt(2, 2), 11.44, 0.000001);
+    checkClose("bias uncertainty", fourState.uncertaintyAt(3, 3), 4.000025, 0.000001);
+    checkClose("height and speed are linked", fourState.uncertaintyAt(0, 1), 10.000006, 0.000001);
+    checkClose("grid is symmetric", fourState.uncertaintyAt(1, 0), fourState.uncertaintyAt(0, 1), 0.0);
+
     std::printf("\nFilter: %s\n%d checks failed\n", filter.name(), failedChecks);
     return failedChecks == 0 ? 0 : 1;
 }
