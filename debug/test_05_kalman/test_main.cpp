@@ -2,19 +2,9 @@
 #include "vertical_filter.h"
 #include "vertical_filters/four_state_filter.h"
 
-class EmptyFilter : public VerticalFilter {
-public:
-    void reset() override {}
-    void step(const FilterInput&, const FilterTrust&) override {}
-    void holdOnPad() override {}
-    bool correctSpeed(double, double) override { return false; }
-    FilterOutput output() const override { return {}; }
-    const char* name() const override { return "empty"; }
-};
-
 int main() {
-    EmptyFilter emptyFilter;
-    VerticalFilter& filter = emptyFilter;
+    FourStateFilter realFilter;
+    VerticalFilter& filter = realFilter;
 
     checkClose("starts at height 0", filter.output().height, 0.0, 0.000001);
     checkClose("starts as not valid", filter.output().valid, 0.0, 0.000001);
@@ -54,6 +44,32 @@ int main() {
     checkClose("surer about speed", fourState.uncertaintyAt(1, 1), 999.900432, 0.000001);
     checkClose("surer about accel", fourState.uncertaintyAt(2, 2), 3.224470, 0.000001);
     checkClose("surer about bias", fourState.uncertaintyAt(3, 3), 2.995620, 0.000001);
+
+    // Bat 12/31/2026 - Sit on the pad for 10 s with a 0.3 m/s^2 accelerometer error
+    FilterInput input;
+    input.verticalAccel = 0.3;
+    input.accelIsNew = true;
+    input.heightIsNew = true;
+    for (int i = 0; i < 1000; i++) {
+        filter.step(input, FilterTrust{});
+        filter.holdOnPad();
+    }
+    checkClose("pad height stays near 0", filter.output().height, 0.0, 0.05);
+    checkClose("pad speed stays near 0", filter.output().speed, 0.0, 0.05);
+    checkClose("valid after a height reading", filter.output().valid, 1.0, 0.0);
+    checkClose("both sensors were used", filter.output().accelUsed && filter.output().heightUsed, 1.0, 0.0);
+
+    // Bat 12/31/2026 - If there are no new readings, the kalman filter should only predict and become less sure 
+    const double unsureBefore = realFilter.uncertaintyAt(0, 0);
+    input.accelIsNew = false;
+    input.heightIsNew = false;
+    filter.step(input, FilterTrust{});
+    checkClose("no reading, none used", filter.output().accelUsed || filter.output().heightUsed, 0.0, 0.0);
+    checkClose("no reading, less sure", realFilter.uncertaintyAt(0, 0) > unsureBefore, 1.0, 0.0);
+
+    // Bat 12/31/2026 - A barometer speed should pull the speed toward it
+    checkClose("speed 0.2 is used", filter.correctSpeed(0.2, 0.1), 1.0, 0.0);
+    checkClose("speed moves up", filter.output().speed > 0.0, 1.0, 0.0);
 
     std::printf("\nFilter: %s\n%d checks failed\n", filter.name(), failedChecks);
     return failedChecks == 0 ? 0 : 1;

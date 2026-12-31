@@ -1,4 +1,5 @@
 #include "vertical_filters/four_state_filter.h"
+#include "settings/estimator.h"
 #include <algorithm>
 #include <cmath>
 
@@ -20,6 +21,10 @@ void FourStateFilter::reset() {
     uncertainty[1][1] = 1000.0;
     uncertainty[2][2] = 10.0;
     uncertainty[3][3] = 4.0;
+    
+    accelUsed = false;
+    heightUsed = false;
+    hasHeight = false;
 }
 
 // Bat 12/31/2026 - Only used by the tests
@@ -187,6 +192,45 @@ bool FourStateFilter::correctWithHeight(double height, double noise, double limi
     return correct(sees, height, noise, limitSigma);
 }
 
+// Bat 12/31/2026 - This is one full loop of prediction and correction with whatever is new
+void FourStateFilter::step(const FilterInput& input, const FilterTrust& trust) {
+    accelUsed = false;
+    heightUsed = false;
+    if (!std::isfinite(input.dt) || input.dt <= 0.0) {
+        return;
+    }
+
+    predict(input.dt, filterSettings::processNoise * trust.processNoiseScale);
+
+    if (input.accelIsNew) {
+        accelUsed = correctWithAccel(input.verticalAccel,
+                                     filterSettings::accelNoise * trust.accelNoiseScale,
+                                     filterSettings::accelLimitSigma);
+    }
+    if (input.heightIsNew) {
+        heightUsed = correctWithHeight(input.height,
+                                       filterSettings::heightNoise * trust.baroNoiseScale,
+                                       trust.baroLimitSigma);
+    }
+    if (heightUsed) {
+        hasHeight = true;
+    }
+}
+
+// Bat 12/31/2026 - ONLY FOR COAST fix the speed using how fast the barometer height is changing
+bool FourStateFilter::correctSpeed(double speed, double speedSigma) {
+    const double sees[4] = {0.0, 1.0, 0.0, 0.0};
+    return correct(sees, speed, speedSigma, filterSettings::speedLimitSigma);
+}
+
+// Bat 12/31/2026 - ONLY FOR GROUND communicate to the filter that the height and speed are 0 
+void FourStateFilter::holdOnPad() {
+    const double seesHeight[4] = {1.0, 0.0, 0.0, 0.0};
+    const double seesSpeed[4]  = {0.0, 1.0, 0.0, 0.0};
+    correct(seesHeight, 0.0, filterSettings::padHeightNoise, 0.0);
+    correct(seesSpeed, 0.0, filterSettings::padSpeedNoise, 0.0);
+}
+
 double FourStateFilter::uncertaintyAt(int row, int col) const {
     return uncertainty[row][col];
 }
@@ -197,5 +241,9 @@ FilterOutput FourStateFilter::output() const {
     result.speed = estimate[1];
     result.accel = estimate[2];
     result.accelBias = estimate[3];
+
+    result.accelUsed = accelUsed;
+    result.heightUsed = heightUsed;
+    result.valid = hasHeight;
     return result;
 }
