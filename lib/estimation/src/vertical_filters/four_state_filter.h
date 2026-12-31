@@ -15,6 +15,7 @@ class FourStateFilter {
     private:
         void growUncertainty(double dt, double processNoise);
         bool correct(const double sees[4], double reading, double noise, double limitSigma);
+        void shrinkUncertainty(const double sees[4], const double gain[4], double noiseVariance);
         double estimate[4] = {};            // Bat 12/31/2026 - Height, speed, acceleration, bias
         double uncertainty[4][4] = {};      // Bat 12/31/2026 - How unsure the filter is about each one
 };

@@ -132,7 +132,47 @@ bool FourStateFilter::correct(const double sees[4], double reading, double noise
         gain[i] = link[i] / surpriseVariance;
         estimate[i] += gain[i] * surprise;
     }
+    shrinkUncertainty(sees, gain, noiseVariance);
     return true;
+}
+
+// Bat 12/31/2026 - Every good reading makes the filter more sure
+void FourStateFilter::shrinkUncertainty(const double sees[4], const double gain[4], double noiseVariance) {
+    // Bat 12/31/2026 - Step 1: Determine how much of the old uncertainty is left
+    double keep[4][4] = {};
+    for (int row = 0; row < 4; row++) {
+        for (int col = 0; col < 4; col++) {
+            keep[row][col] = (row == col ? 1.0 : 0.0) - gain[row] * sees[col];
+        }
+    }
+
+    // Bat 12/31/2026 - Step 2: keep x uncertainty
+    double halfway[4][4] = {};
+    for (int row = 0; row < 4; row++) {
+        for (int col = 0; col < 4; col++) {
+            for (int k = 0; k < 4; k++) {
+                halfway[row][col] += keep[row][k] * uncertainty[k][col];
+            }
+        }
+    }
+
+    // Bat 12/31/2026 - Step 3: multiply by keep again with its rows and columns swapped then add the sensor's own noise
+    double shrunk[4][4] = {};
+    for (int row = 0; row < 4; row++) {
+        for (int col = 0; col < 4; col++) {
+            for (int k = 0; k < 4; k++) {
+                shrunk[row][col] += halfway[row][k] * keep[col][k];
+            }
+            shrunk[row][col] += noiseVariance * gain[row] * gain[col];
+        }
+    }
+
+    // Bat 12/31/2026 - Step 4: save the shrink uncertainty keeping both halves of the grid equal
+    for (int row = 0; row < 4; row++) {
+        for (int col = 0; col < 4; col++) {
+            uncertainty[row][col] = 0.5 * (shrunk[row][col] + shrunk[col][row]);
+        }
+    }
 }
 
 // Bat 12/31/2026 - Accelerometer correction uses the accelerometer real acceleration + bias 

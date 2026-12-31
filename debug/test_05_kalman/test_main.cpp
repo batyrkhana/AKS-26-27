@@ -46,6 +46,15 @@ int main() {
     checkClose("NaN is rejected", fourState.correctWithAccel(NAN, 0.7, 4.0), 0.0, 0.0);
     checkClose("rejected readings change nothing", fourState.output().accel, 20.718141, 0.000001);
 
+    checkClose("height 2 is used", fourState.correctWithHeight(2.0, 1.0, 3.5), 1.0, 0.0);
+    checkClose("height moves to the barometer", fourState.output().height, 1.999002, 0.000001);
+    checkClose("height reading also fixes speed", fourState.output().speed, 100.217160, 0.000001);
+
+    checkClose("surer about height", fourState.uncertaintyAt(0, 0), 0.999001, 0.000001);
+    checkClose("surer about speed", fourState.uncertaintyAt(1, 1), 999.900432, 0.000001);
+    checkClose("surer about accel", fourState.uncertaintyAt(2, 2), 3.224470, 0.000001);
+    checkClose("surer about bias", fourState.uncertaintyAt(3, 3), 2.995620, 0.000001);
+
     std::printf("\nFilter: %s\n%d checks failed\n", filter.name(), failedChecks);
     return failedChecks == 0 ? 0 : 1;
 }
