@@ -36,7 +36,7 @@ bool filePassed  = false;
 bool speedPassed = false;
 uint32_t timeLastSummaryMs = 0;
 
-// Bat 12/31/2026 - Check if there is a card
+// Bat 12/31/2026 - STEP 1: Check if there is a card
 bool checkCard() {
     Serial.println("\n1. CARD");
     if (!card.cardBegin(SdioConfig(FIFO_SDIO))) {
@@ -58,10 +58,68 @@ bool checkCard() {
     return true;
 }
 
+// Bat 12/31/2026 - Tries number 00, 01, 02... until a name is free. This basicaly prevents an old file form being overwritten
+// Bat 12/31/2026 - O_EXCL prevents an already created file from being opened
+bool openNewFile(FsFile& file, char* name, size_t nameBytes, const char* pattern) {
+    for (int number = 0; number < 100; number++) {
+        snprintf(name, nameBytes, pattern, number);
+        if (card.exists(name)) continue;
+        return file.open(name, O_RDWR | O_CREAT | O_EXCL);
+    }
+    Serial.println("   All 100 test names are used. Move the old SDTEST and SDSPD files off the card.");
+    return false;
+}
+
+// Bat 12/31/2026 - STEP 2: Check if the data exists after it was written
+bool writeTextFile(char* name, size_t nameBytes, const char* text, size_t textBytes) {
+    FsFile file;
+    if (!openNewFile(file, name, nameBytes, "SDTEST%02d.TXT")) return false;
+    const bool written = file.write(text, textBytes) == textBytes;
+    const bool closed  = file.close();
+    return written && closed;
+}
+
+bool textFileMatches(const char* name, const char* text, size_t textBytes) {
+    FsFile file;
+    if (!file.open(name, O_RDONLY)) return false;
+
+    bool same = file.fileSize() == textBytes;
+    for (size_t i = 0; i < textBytes && same; i++) {
+        const int byteRead = file.read();       // -1 if there is nothing left to read
+        same = byteRead == (uint8_t)text[i];
+        if (!same) Serial.printf("   Byte %u is wrong\n", (unsigned)i);
+    }
+    file.close();
+    return same;
+}
+
+bool checkFile() {
+    Serial.println("\n2. WRITE AND READ BACK");
+    static char text[1200];
+    size_t textBytes = 0;
+    for (int line = 1; line <= 20; line++) {
+        textBytes += snprintf(text + textBytes, sizeof(text) - textBytes,
+            "Line %02d of the ZENITH SD card test\r\n", line);
+    }
+
+    char name[16] = "";
+    if (!writeTextFile(name, sizeof(name), text, textBytes)) {
+        Serial.println("   FAIL: the file could not be written");
+        return false;
+    }
+    // Bat 12/31/2026 - Clear the last block that was written by the card
+    if (!card.begin(SdioConfig(FIFO_SDIO)) || !textFileMatches(name, text, textBytes)) {
+        Serial.printf("   FAIL: %s did not read back the same\n", name);
+        return false;
+    }
+    Serial.printf("   PASS: %s, all %u bytes match\n", name, (unsigned)textBytes);
+    return true;
+}
+
 void setup() {
     Serial.begin(115200);
     while (!Serial && millis() < 10000) {}
-    checkCard();
+    if (checkCard()) checkFile();
 }
 void loop() {}
 #endif
