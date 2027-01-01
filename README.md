@@ -134,7 +134,7 @@ pio test -e native -f test_01_math
 
 **Copyright © 2026-2027 Batyrkhan Alimzhanov. All rights reserved.**
 
-This repository is shared for viewing and portfolio purposes. No part of the original source code, documentation, or diagrams may be copied, modified, or distributed without prior written permission.
+No part of the original source code, documentation, or diagrams may be copied, modified, or distributed without prior written permission.
 
 Third-party components and work from previous NDRT teams remain the property of their respective owners. The LSM6DSV80X register definitions are copyright STMicroelectronics and are used under the [BSD 3-Clause License](lib/drivers/src/lsm6dsv80x/LICENSE).
 
