@@ -4,7 +4,7 @@
 #include "sensing.h"
 #include "flight_loop.h"
 #include "calibration.h"
-
+#include "constants/units.h"
 
 uint64_t timeLastPrint = 0; 
 
@@ -44,6 +44,12 @@ void printStatus() {
   for (int i = 0; i < barometerCount; i++) {
     Serial.printf("Barometer %d corrected: %8.1f Pa\n", i, corrected.barometers[i].pressurePa);
   }
+
+  // Bat 12/31/2026 - Tilt from vertical, NOT READY = do not trust the angle
+  const TiltState& tilt = flightData().tilt;
+  Serial.printf("Tilt: %6.2f deg  gyro error: %5.2f deg  %s\n",
+    tilt.angleRad * degreesInOneRadian, tilt.gyroErrorRad * degreesInOneRadian,
+    tilt.valid ? "OK" : "NOT READY");
 
   // Bat 12/31/2026 - The calibration tool reads this line to check which values are running
   Serial.printf("CALIBRATION,%s,%s\n", calibrationBoard, calibrationId);

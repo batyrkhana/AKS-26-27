@@ -3,9 +3,12 @@
 #include "settings.h"
 #include "sensing.h"
 #include "apply_calibration.h"
+#include "attitude.h"
+#include "calibration.h"
 
 static LoopTimer timer(timeUsBetweenFlightLoops);
 static AcsContext data = {};
+static AttitudeTracker tiltTracker;
 
 // Bat 12/28/2026 - In the most basic explanation, this whole program is whats called a fixed rate 100Hz superloop
 // Bat 12/28/2026 - The program is now bounded and needs to run at a specified frequency
@@ -16,6 +19,11 @@ static void runSyncTasks(){
     applyCalibration(data.sensors, data.corrected);
     // Bat 12/28/2026 - 2. Log raw data
     // Bat 12/28/2026 - 3. Filter: find height, speed, acceleration and tilt (use quaternions and kalman filters)
+    const bool onPad = true;        // TEMPORARY: replace with flight state == Ground before any flight
+    if (boardToRocket.ok) {         // Without the nose direction, tilt stays not valid
+        tiltTracker.update(data.corrected.imus[attitudeSettings::imuUsed], onPad);
+        data.tilt = tiltTracker.output();
+    }
     // Bat 12/28/2026 - 4. Flight State determination
     // Bat 12/28/2026 - 5. Apogee Prediction
 

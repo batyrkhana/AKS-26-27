@@ -3,6 +3,8 @@
 #pragma once
 #include "sample_types.h"
 #include "settings.h"
+#include "math/vec3.h"
+#include "math/quaternion.h"
 
 // Bat 12/28/2026 - All the sensors in 1 loop
 struct SensorFrame {
@@ -11,8 +13,17 @@ struct SensorFrame {
     BarometerReading barometers[barometerCount];
 };
 
+struct TiltState {
+    math_utils::Quaternion rotation{1, 0, 0, 0};    // Bat 12/31/2026 - Turns rocket directions into earth directions
+    math_utils::Vec3 gyroBias{0, 0, 0};             // Bat 12/31/2026 - rad/s, measured on the pad
+    float angleRad = 0;                             // Bat 12/31/2026 - Tilt from vertical. Only use it if valid is true
+    float gyroErrorRad = 0;                         // Bat 12/31/2026 - How far off the gyro was at the last pad correction
+    bool valid = false;
+};
+
 // Bat 12/28/2026 - All of the data in 1 loop
 struct AcsContext {
     SensorFrame sensors;
     SensorFrame corrected;  // Bat 12/31/2026 - These are post calibration readings that will be passed into filter
+    TiltState tilt;
 };
