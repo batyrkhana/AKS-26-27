@@ -11,4 +11,6 @@ bool writeBlock(const uint8_t* block512);   // Bat 01/01/2027 - Writes exactly 5
 bool saveProgress();                        // Bat 01/01/2027 - Should only be called when it is safe to do so 
 void closeCard();                           // Bat 01/01/2027 - Only after landing
 CardState cardState();
+
+uint32_t cardProblems();                    // Bat 01/01/2027 - How many times a write or save went wrong
 const char* cardFileName();                 // Bat 01/01/2027 - "" if no file is open
