@@ -32,7 +32,6 @@ ZENITH is a modular platform designed for all NDRT apogee control systems across
 - **Quaternion attitude tracking** initialized from gravity on the pad and propagated by gyroscope in flight
 - **Four-state Kalman filter** estimating altitude, velocity, acceleration, and accelerometer bias
 - **Guided calibration suite** in Python that records, solves, verifies, and deploys sensor corrections to the flight computer
-- **Verification against prior flight code:** the Kalman filter matches the previous season's implementation with zero differences over 150,000 simulated cycles
 
 ## System Architecture
 
