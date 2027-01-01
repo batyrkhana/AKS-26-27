@@ -116,10 +116,133 @@ bool checkFile() {
     return true;
 }
 
+// Bat 12/31/2026 - STEP 3: Determine if the card can keep up with the information coming in 
+// Bat 12/31/2026 - This part simulates logger behavior
+SpeedResult writeForThirtySeconds(FsFile& file) {
+    SpeedResult result = {};
+    alignas(4) static uint8_t block[blockBytes];
+    memset(block, 0xA5, sizeof(block));
+
+    bool wasBusy = false;
+    uint32_t busyStartUs = 0;
+    const uint32_t startUs = micros();
+
+    while (true) {
+        const uint32_t nowUs = micros();
+        const uint64_t bytesMade = (uint64_t)(nowUs - startUs) * bytesPerSecond / 1000000;
+        const uint32_t bytesWaiting = bytesMade - (uint64_t)result.blocksWritten * blockBytes;
+        result.mostBytesWaiting = max(result.mostBytesWaiting, bytesWaiting);
+
+        // After 30 s, stop only when the card has caught up. This also catches a long pause at the very end.
+        const uint32_t elapsedUs = nowUs - startUs;
+        if (elapsedUs >= speedTestUs && bytesWaiting < blockBytes) break;
+        if (elapsedUs >= speedTestUs + catchUpUs) {
+            result.neverCaughtUp = true;
+            break;
+        }
+
+        if (file.isBusy()) {
+            if (!wasBusy) busyStartUs = nowUs;
+            wasBusy = true;
+            result.longestBusyUs = max(result.longestBusyUs, (uint32_t)(micros() - busyStartUs));
+            continue;
+        }
+                wasBusy = false;
+        if (bytesWaiting < blockBytes) continue;
+
+        memcpy(block, &result.blocksWritten, sizeof(result.blocksWritten));     // Makes every block different
+        const uint32_t writeStartUs = micros();
+        const bool written = file.write(block, blockBytes) == blockBytes;
+        result.longestWriteUs = max(result.longestWriteUs, (uint32_t)(micros() - writeStartUs));
+        if (!written) {
+            result.writeFailed = true;
+            break;
+        }
+        result.blocksWritten++;
+    }
+    result.testUs = micros() - startUs;
+    return result;
+}
+bool judgeSpeed(const SpeedResult& result) {
+    const uint32_t longestPauseUs = max(result.longestWriteUs, result.longestBusyUs);
+    const double averageKBs = result.blocksWritten * (double)blockBytes / 1000.0 / (result.testUs / 1e6);
+
+    Serial.printf("   Average speed:        %.1f KB/s (wanted about %.0f)\n", averageKBs, bytesPerSecond / 1000.0);
+    Serial.printf("   Longest single write: %.3f ms\n", result.longestWriteUs / 1000.0);
+    Serial.printf("   Longest busy period:  %.3f ms\n", result.longestBusyUs / 1000.0);
+    Serial.printf("   Longest allowed:      %.0f ms\n", longestAllowedPauseUs / 1000.0);
+    Serial.printf("   Most data waiting:    %.1f%% of the 256 KB buffer\n",
+        result.mostBytesWaiting * 100.0 / loggerBufferBytes);
+
+    if (result.writeFailed) {
+        Serial.println("   FAIL: the card refused a write");
+        return false;
+    }
+    
+    // Bat 12/31/2026 - Consider what could fill up the data buffer
+    if (longestPauseUs >= longestAllowedPauseUs || result.mostBytesWaiting >= loggerBufferBytes) {
+        Serial.println("   FAIL: the logger would have lost data with this card");
+        return false;
+    }
+    if (result.neverCaughtUp) {
+        Serial.println("   FAIL: the card is too slow. It never caught up with the data");
+        return false;
+    }
+    if (longestPauseUs >= plannedPauseUs) {
+        Serial.println("   WARNING: a pause was over 500 ms, more than the logger was planned for. Try a better card.");
+    }
+    Serial.println("   PASS: the buffer can cover every pause");
+    return true;
+}
+
+bool checkSpeed() {
+    Serial.println("\n3. SPEED (30 seconds, please wait)");
+    FsFile file;
+    char name[16] = "";
+    if (!openNewFile(file, name, sizeof(name), "SDSPD%02d.BIN")) {
+        Serial.println("   FAIL: could not create the speed test file");
+        return false;
+    }
+    const uint32_t reserveStartMs = millis();
+    if (!file.preAllocate(reservedBytes)) {
+        Serial.println("   FAIL: could not reserve 1.5 GB in one piece. The card is too full or needs formatting.");
+        file.close();
+        return false;
+    }
+    Serial.printf("   Reserved 1.5 GB for %s in %lu ms\n", name, (unsigned long)(millis() - reserveStartMs));
+
+    const SpeedResult result = writeForThirtySeconds(file);
+    const bool speedGood = judgeSpeed(result);
+
+    // Bat 12/31/2026 - return the remaining file side and retainn a file
+    const bool trimmed = file.truncate();
+    const bool closed  = file.close();
+    if (!trimmed || !closed) Serial.println("   FAIL: the file could not be trimmed and closed");
+    return speedGood && trimmed && closed;
+}
+
+// Bat 12/31/2026 - STEP 4: Show the statuses in the terminal
+void printSummary() {
+    Serial.println("\n===== SUMMARY =====");
+    Serial.printf("Card:      %s\n", cardPassed  ? "PASS" : "FAIL");
+    Serial.printf("Read back: %s\n", filePassed  ? "PASS" : cardPassed ? "FAIL" : "NOT RUN");
+    Serial.printf("Speed:     %s\n", speedPassed ? "PASS" : filePassed ? "FAIL" : "NOT RUN");
+    Serial.printf("RESULT:    %s\n", speedPassed ? "PASS" : "FAIL");
+    timeLastSummaryMs = millis();
+}
 void setup() {
     Serial.begin(115200);
-    while (!Serial && millis() < 10000) {}
-    if (checkCard()) checkFile();
+    while (!Serial && millis() < 10000) {}      // Up to 10 s to open the serial monitor
+
+    Serial.println("ZENITH SD card test");
+    cardPassed = checkCard();
+    if (cardPassed) filePassed  = checkFile();
+    if (filePassed) speedPassed = checkSpeed();
+    printSummary();
 }
-void loop() {}
+
+// Nothing is written here. The summary repeats in case you opened the serial monitor late.
+void loop() {
+    if (millis() - timeLastSummaryMs >= 10000) printSummary();
+}
 #endif
