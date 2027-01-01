@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/zenith-banner.png" alt="NDRT ACS | ZENITH: a rocket trajectory from pad through boost and coast to apogee, drawn inside a wireframe dome" width="100%">
+</p>
+
 # NDRT ACS | ZENITH: Modular GNC Flight Software
 
 Notre Dame Rocketry Team | 2026-2027 Apogee Controls System  (NDRT ACS 2026-2027)
