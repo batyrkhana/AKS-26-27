@@ -6,6 +6,7 @@
 #include "calibration.h"
 #include "constants/units.h"
 #include "logging.h"
+#include "air_model.h"
 
 uint64_t timeLastPrint = 0; 
 
@@ -69,6 +70,12 @@ void printStatus() {
   Serial.printf("Height: %6.2f m  pad pressure: %8.1f Pa  %s\n",
     baroHeight.heightM, baroHeight.padPressurePa, baroHeight.valid ? "OK" : "NOT READY");
   
+  // Bat 01/01/2026 - BENCH CHECK: the apogee prediction will call airAt itself
+  const Air air = airAt(baroHeight.heightM, baroHeight.padPressurePa,
+    fahrenheitToKelvin(padWeatherSettings::padTemperatureF));
+  Serial.printf("Air: %6.4f kg/m3  speed of sound: %6.2f m/s  %s\n",
+    air.densityKgM3, air.speedOfSoundMps, air.valid ? "OK" : "NOT READY");
+
   printLogStatus();
   // Bat 12/31/2026 - The calibration tool reads this line to check which values are running
   Serial.printf("CALIBRATION,%s,%s\n", calibrationBoard, calibrationId);
