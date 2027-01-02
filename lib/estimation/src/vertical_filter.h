@@ -40,3 +40,6 @@ class VerticalFilter {
         virtual FilterOutput output() const = 0;
         virtual const char* name() const = 0;
 };
+
+// Bat 01/01/2027 - This is the filter we actually fly and it is chosen in vertical_filter.cpp
+VerticalFilter& activeFilter();

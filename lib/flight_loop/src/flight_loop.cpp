@@ -8,14 +8,14 @@
 #include "logging.h"
 #include "pad_reference.h"
 #include "flight_phase.h"
-#include "math/rotation.h"
-#include "constants/physics.h"
+#include "estimation.h"
 
 static LoopTimer timer(timeUsBetweenFlightLoops);
 static AcsContext data = {};
 static AttitudeTracker tiltTracker;
 static PadReference padReference;
 static FlightPhase flightPhase;
+static Estimator estimator(activeFilter());
 
 // TEMPORARY, BENCH ONLY: must be false from launch until landing before any flight
 constexpr bool safeToSaveLog = true;
@@ -29,17 +29,15 @@ static PhaseInput makePhaseInput() {
     PhaseInput in;
     in.timeUs = data.sensors.timeUs;
 
-    const ImuReading& imu = data.corrected.imus[attitudeSettings::imuUsed];
-    if (imu.worked && imu.isNew && data.tilt.valid) {
-        const math_utils::Vec3 accel{imu.accelX, imu.accelY, imu.accelZ};
-        in.verticalAccelMps2 = math_utils::UpPart(data.tilt.rotation, accel) - gravityMps2;
-        in.accelIsNew = true;
-    }
+    in.accelIsNew = verticalAccelFrom(data, in.verticalAccelMps2);
     if (data.baroHeight.valid && data.baroHeight.isNew) {
         in.baroHeightM = data.baroHeight.heightM;
         in.baroIsNew = true;
     }
-    // Bat 01/02/2027 - LATER: fill in filterValid, heightM, speedMps and accelMps2 when the Kalman filter is connected
+    in.filterValid = data.vertical.valid;
+    in.heightM     = data.vertical.heightM;
+    in.speedMps    = data.vertical.speedMps;
+    in.accelMps2   = data.vertical.accelMps2;
     return in;
 }
 
@@ -64,11 +62,14 @@ static void runSyncTasks(){
     }
     padReference.update(data.corrected.barometers[padHeightSettings::barometerUsed], onPad);
     data.baroHeight = padReference.output();
+    estimator.update(data,onPad);
+    data.vertical = estimator.output();
 
     // Bat 12/28/2026 - 4. Flight State determination
     flightPhase.update(makePhaseInput());
     data.flight = flightPhase.output();
-    
+    data.flight.valid = true;
+
     // Bat 12/28/2026 - 5. Apogee Prediction
 
 

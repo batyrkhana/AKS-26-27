@@ -39,6 +39,11 @@ void printStatus() {
   Serial.printf("Phase   %s%s\n", phaseName(flight.phase), flight.launchSuspected ? "   (launch suspected)" : "");
   Serial.printf("Height  %8.2f m      pad pressure %9.1f Pa       %s\n",
     baroHeight.heightM, baroHeight.padPressurePa, baroHeight.valid ? "OK" : "NOT READY");
+
+  const VerticalState& vertical = flightData().vertical;
+  Serial.printf("Filter  %8.2f m      speed        %9.2f m/s      %s\n",
+    vertical.heightM, vertical.speedMps, vertical.valid ? "OK" : "NOT READY");
+
   Serial.printf("Tilt    %8.2f deg    gyro error   %9.2f deg      %s\n",
     tilt.angleRad * degreesInOneRadian, tilt.gyroErrorRad * degreesInOneRadian,
     tilt.valid ? "OK" : "NOT READY");
