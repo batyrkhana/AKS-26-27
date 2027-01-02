@@ -6,10 +6,12 @@
 #include "attitude.h"
 #include "calibration.h"
 #include "logging.h"
+#include "pad_reference.h"
 
 static LoopTimer timer(timeUsBetweenFlightLoops);
 static AcsContext data = {};
 static AttitudeTracker tiltTracker;
+static PadReference padReference;
 // TEMPORARY, BENCH ONLY: must be false from launch until landing before any flight
 constexpr bool safeToSaveLog = true;
 
@@ -33,6 +35,8 @@ static void runSyncTasks(){
         tiltTracker.update(data.corrected.imus[attitudeSettings::imuUsed], onPad);
         data.tilt = tiltTracker.output();
     }
+    padReference.update(data.corrected.barometers[padHeightSettings::barometerUsed], onPad);
+    data.baroHeight = padReference.output();
     // Bat 12/28/2026 - 4. Flight State determination
     // Bat 12/28/2026 - 5. Apogee Prediction
 

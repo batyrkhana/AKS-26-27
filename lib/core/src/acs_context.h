@@ -21,9 +21,17 @@ struct TiltState {
     bool valid = false;
 };
 
+struct HeightState {
+    float padPressurePa = 0;    // Bat 01/01/2026 - Air pressure on the pad
+    float heightM = 0;          // Bat 01/01/2026 - Height above the pad only if valid
+    bool isNew = false;         // Bat 01/01/2026 - True only in a loop with a new barometer reading
+    bool valid = false;
+};
+
 // Bat 12/28/2026 - All of the data in 1 loop
 struct AcsContext {
     SensorFrame sensors;
     SensorFrame corrected;  // Bat 12/31/2026 - These are post calibration readings that will be passed into filter
     TiltState tilt;
+    HeightState baroHeight;
 };

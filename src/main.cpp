@@ -65,6 +65,10 @@ void printStatus() {
     tilt.angleRad * degreesInOneRadian, tilt.gyroErrorRad * degreesInOneRadian,
     tilt.valid ? "OK" : "NOT READY");
 
+  const HeightState& baroHeight = flightData().baroHeight;
+  Serial.printf("Height: %6.2f m  pad pressure: %8.1f Pa  %s\n",
+    baroHeight.heightM, baroHeight.padPressurePa, baroHeight.valid ? "OK" : "NOT READY");
+  
   printLogStatus();
   // Bat 12/31/2026 - The calibration tool reads this line to check which values are running
   Serial.printf("CALIBRATION,%s,%s\n", calibrationBoard, calibrationId);
