@@ -5,10 +5,13 @@
 #include "apply_calibration.h"
 #include "attitude.h"
 #include "calibration.h"
+#include "logging.h"
 
 static LoopTimer timer(timeUsBetweenFlightLoops);
 static AcsContext data = {};
 static AttitudeTracker tiltTracker;
+// TEMPORARY, BENCH ONLY: must be false from launch until landing before any flight
+constexpr bool safeToSaveLog = true;
 
 // Bat 12/28/2026 - In the most basic explanation, this whole program is whats called a fixed rate 100Hz superloop
 // Bat 12/28/2026 - The program is now bounded and needs to run at a specified frequency
@@ -18,6 +21,12 @@ static void runSyncTasks(){
     readSensors(data.sensors);
     applyCalibration(data.sensors, data.corrected);
     // Bat 12/28/2026 - 2. Log raw data
+    const LoopCounts counts = {
+        static_cast<uint32_t>(timer.loopCount),
+        static_cast<uint32_t>(timer.lateLoops),
+        static_cast<uint32_t>(timer.skippedLoops)
+    };
+    logSensors(data.sensors, counts);
     // Bat 12/28/2026 - 3. Filter: find height, speed, acceleration and tilt (use quaternions and kalman filters)
     const bool onPad = true;        // TEMPORARY: replace with flight state == Ground before any flight
     if (boardToRocket.ok) {         // Without the nose direction, tilt stays not valid
@@ -41,6 +50,7 @@ void startFlightLoop() { timer.start(currentMicros());}
 void updateFlightLoop() {
     if (!timer.ready(currentMicros())) {
         // Bat 12/28/2026 - In the spare time, write to the SD Card
+            writeLogInSpareTime(safeToSaveLog);
         return;
     }
     runSyncTasks();
