@@ -91,6 +91,18 @@ static std::vector<Expected> fillRow(SensorRow& row) {
         put(baro + "_raw_pressure_pa", data.rawPressurePa);
         put(baro + "_raw_temp_c", data.rawTempC);
     }
+    EstimateColumns& estimates = row.estimates;
+    put("tilt_status", estimates.tiltReady);
+    put("tilt_deg", estimates.tiltDeg);
+    put("tilt_gyro_error_deg", estimates.tiltGyroErrorDeg);
+    put("pad_status", estimates.padReady);
+    put("pad_is_new", estimates.padIsNew);
+    put("pad_height_m", estimates.padHeightM);
+    put("filter_status", estimates.filterReady);
+    put("filter_height_m", estimates.filterHeightM);
+    put("filter_speed_mps", estimates.filterSpeedMps);
+    put("filter_accel_mps2", estimates.filterAccelMps2);
+    put("flight_state", estimates.flightState);
     put("loop_late_count", row.loopLateCount);
     put("loop_skipped_count", row.loopSkippedCount);
     put("log_rows_lost", row.logRowsLost);
@@ -102,7 +114,7 @@ static std::vector<Expected> fillRow(SensorRow& row) {
 static_assert(static_cast<int>(SensorStatus::missing) == 0 && static_cast<int>(SensorStatus::ok) == 1
     && static_cast<int>(SensorStatus::old) == 2);
 static_assert(offsetof(ImuColumns, unused) == 14 && offsetof(BarometerColumns, unused) == 14);
-static_assert(sensorRowVersion == 1);
+static_assert(sensorRowVersion == 2);
 
 static void testChecksumAndLabel() {
     check("checksum of 123456789 is 0x29B1", checksum16("123456789", 9) == 0x29B1);
@@ -115,7 +127,7 @@ static void testChecksumAndLabel() {
     check("label marker", row.label.marker == 0xAC5A);
     check("label type", row.label.type == 1);
     check("label version", row.label.version == sensorRowVersion);
-    check("label size", row.label.bytes == 232);
+    check("label size", row.label.bytes == 264);
 
     const uint16_t saved = row.label.checksum;
     row.label.checksum = 0;
@@ -137,7 +149,7 @@ static void testHeader(const FileHeader& header) {
     check("header is 4096 bytes", sizeof(FileHeader) == 4096 && header.headerBytes == 4096);
     check("magic is ZENITHLG", std::memcmp(header.magic, "ZENITHLG", 8) == 0);
     check("format version", header.formatVersion == 1);
-    check("sensor row is 232 bytes", header.sensorRowBytes == 232);
+    check("sensor row is 264 bytes", header.sensorRowBytes == 264);
     check("100 loops per second", header.loopsPerSecond == 100);
     check("code version comes from the build", std::strcmp(header.codeVersion, "laptop-test") == 0);
     #ifdef BREADBOARD
@@ -162,7 +174,7 @@ static void testColumns(const FileHeader& header) {
     SensorRow row = {};
     const std::vector<Expected> expected = fillRow(row);
     const std::vector<Column> columns = readColumns(header.columnList);
-    check("55 columns", columns.size() == 55 && expected.size() == 55);
+    check("66 columns", columns.size() == 66 && expected.size() == 66);
     if (columns.size() != expected.size()) {
         return;
     }
@@ -185,7 +197,7 @@ static void testColumns(const FileHeader& header) {
     for (bool used : byteUsed) {
         bytesListed += used ? 1 : 0;
     }
-    check("no field was forgotten", bytesListed == sizeof(SensorRow) - sizeof(RowLabel) - 6 * 2);
+    check("no field was forgotten", bytesListed == sizeof(SensorRow) - sizeof(RowLabel) - 6 * 2 - 3);
 }
 
 int main() {

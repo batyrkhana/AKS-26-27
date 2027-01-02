@@ -16,7 +16,7 @@ struct LogHealth {
 };
 
 bool startLogging();                    
-void logSensors(const SensorFrame& sensors, const LoopCounts& loop);    
+void logLoop(const AcsContext& data, const LoopCounts& loop);
 void writeLogInSpareTime(bool safeToSave);  
 void stopLogging();                     
 const LogHealth& logHealth();

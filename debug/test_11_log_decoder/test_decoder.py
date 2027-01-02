@@ -312,5 +312,53 @@ class DecoderTest(unittest.TestCase):
         self.assertTrue((self.folder / "results" / "LOG0001" / "sensors.csv").is_file())
 
 
+# ---------- Logs with tilt, height, speed and flight state (row version 2) ----------
+# The old 232-byte tests above stay, because they prove that older logs can still be read
+newRowBytes = 264
+estimateList = "".join(f"1,{name},{kind},{232 + at}\n" for name, kind, at in (
+    ("tilt_status", "u8", 0), ("tilt_deg", "f32", 8), ("tilt_gyro_error_deg", "f32", 12),
+    ("pad_status", "u8", 1), ("pad_is_new", "u8", 2), ("pad_height_m", "f32", 16),
+    ("filter_status", "u8", 3), ("filter_height_m", "f32", 20), ("filter_speed_mps", "f32", 24),
+    ("filter_accel_mps2", "f32", 28), ("flight_state", "u8", 4)))
+
+
+def new_header():
+    header = bytearray(file_header(columns=column_list() + estimateList)[:-2])
+    header[12:14] = struct.pack("<H", newRowBytes)
+    return bytes(header) + struct.pack("<H", checksum16(header, 0xFFFF))
+
+
+def new_row(loop, tilt=1, pad=1, filter=1, state=0):
+    body = sensor_row(loop)[8:] + struct.pack("<5B3x6f", tilt, pad, 1, filter, state,
+                                              tilt * 5.25, tilt * 0.5, pad * 10.5, filter * 11.5, filter * -12.5, filter * 13.5)
+    row = finish_row(1, body, recordingId)
+    assert len(row) == newRowBytes
+    return row
+
+
+class EstimateTest(unittest.TestCase):
+    setUp, decode, check_loops = DecoderTest.setUp, DecoderTest.decode, DecoderTest.check_loops
+
+    def test_estimates(self):
+        rows = [new_row(1, tilt=0, pad=0, filter=0, state=255), new_row(2, filter=0, state=255)]
+        rows += [new_row(3 + state, state=state) for state in range(5)] + [new_row(8, state=77)]
+        table, report = self.decode(new_header() + b"".join(rows))
+        self.check_loops(table, range(1, 9))
+
+        names = ("tilt_deg", "tilt_gyro_error_deg", "pad_height_m", "filter_height_m", "filter_speed_mps",
+                 "filter_accel_mps2")
+        self.assertEqual([table[0][name] for name in names], [""] * 6)
+        self.assertEqual([table[0][name] for name in ("tilt_status", "pad_status", "filter_status")], ["NOT READY"] * 3)
+        self.assertEqual([table[1][name] for name in names], ["5.25", "0.5", "10.5", "", "", ""])
+        self.assertEqual([table[2][name] for name in names], ["5.25", "0.5", "10.5", "11.5", "-12.5", "13.5"])
+        self.assertEqual(table[2]["tilt_status"], "OK")
+        self.assertEqual(table[2]["pad_is_new"], "1")
+        self.assertEqual([row["flight_state"] for row in table],
+                         ["NOT READY", "NOT READY", "GROUND", "BURN", "COAST", "OVERSHOOT", "DESCENT", "UNKNOWN 77"])
+        self.assertEqual(float(table[2]["baro2_raw_pressure_pa"]), barometer_numbers(3, 2)[0])
+        self.assertIn("filter ready 75.0% of the time", report)
+        self.assertIn("COAST 12.5%", report)
+
+
 if __name__ == "__main__":
     unittest.main()

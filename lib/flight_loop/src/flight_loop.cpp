@@ -46,13 +46,7 @@ static void runSyncTasks(){
     readSensors(data.sensors);
     applyCalibration(data.sensors, data.corrected);
 
-    // Bat 12/28/2026 - 2. Log raw data
-    const LoopCounts counts = {
-        static_cast<uint32_t>(timer.loopCount),
-        static_cast<uint32_t>(timer.lateLoops),
-        static_cast<uint32_t>(timer.skippedLoops)
-    };
-    logSensors(data.sensors, counts);
+    // Bat 12/28/2026 - 2. Raw data is logged at the end of the loop, together with the results (step 8)
 
     // Bat 12/28/2026 - 3. Filter: find height, speed, acceleration and tilt (use quaternions and kalman filters)
     const bool onPad = data.flight.phase == Phase::Ground && !data.flight.launchSuspected;  // Bat 01/02/2027 - Uses the phase from the last loop. Stops pad corrections as soon as a launch is suspected
@@ -78,7 +72,13 @@ static void runSyncTasks(){
     }
 
     // Bat 12/28/2026 - 7. Perform safety checks and then move the tabs
-    // Bat 12/28/2026 - 8. Log the final results
+    // Bat 12/28/2026 - 8. Log the raw data and the final results in one row
+    const LoopCounts counts = {
+        static_cast<uint32_t>(timer.loopCount),
+        static_cast<uint32_t>(timer.lateLoops),
+        static_cast<uint32_t>(timer.skippedLoops)
+    };
+    logLoop(data, counts);
 }
 
 void startFlightLoop() { timer.start(currentMicros());}

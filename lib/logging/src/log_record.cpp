@@ -111,6 +111,21 @@ static void addBarometerColumns(TextSpace& list, int i) {
     addSensorColumn(list, "baro", i, "raw_temp_c",      "f32", start + offsetof(BarometerColumns, rawTempC));
 }
 
+static void addEstimateColumns(TextSpace& list) {
+    const size_t start = offsetof(SensorRow, estimates);
+    addColumn(list, "tilt_status",         "u8",  start + offsetof(EstimateColumns, tiltReady));
+    addColumn(list, "tilt_deg",            "f32", start + offsetof(EstimateColumns, tiltDeg));
+    addColumn(list, "tilt_gyro_error_deg", "f32", start + offsetof(EstimateColumns, tiltGyroErrorDeg));
+    addColumn(list, "pad_status",          "u8",  start + offsetof(EstimateColumns, padReady));
+    addColumn(list, "pad_is_new",          "u8",  start + offsetof(EstimateColumns, padIsNew));
+    addColumn(list, "pad_height_m",        "f32", start + offsetof(EstimateColumns, padHeightM));
+    addColumn(list, "filter_status",       "u8",  start + offsetof(EstimateColumns, filterReady));
+    addColumn(list, "filter_height_m",     "f32", start + offsetof(EstimateColumns, filterHeightM));
+    addColumn(list, "filter_speed_mps",    "f32", start + offsetof(EstimateColumns, filterSpeedMps));
+    addColumn(list, "filter_accel_mps2",   "f32", start + offsetof(EstimateColumns, filterAccelMps2));
+    addColumn(list, "flight_state",        "u8",  start + offsetof(EstimateColumns, flightState));
+}
+
 static void addAllColumns(TextSpace& list) {
     addColumn(list, "loop",    "u32", offsetof(SensorRow, loop));
     addColumn(list, "time_us", "u64", offsetof(SensorRow, timeUs));
@@ -120,6 +135,7 @@ static void addAllColumns(TextSpace& list) {
     for (int i = 0; i < barometerCount; i++) {
         addBarometerColumns(list, i);
     }
+    addEstimateColumns(list);
     addColumn(list, "loop_late_count",       "u32", offsetof(SensorRow, loopLateCount));
     addColumn(list, "loop_skipped_count",    "u32", offsetof(SensorRow, loopSkippedCount));
     addColumn(list, "log_rows_lost",         "u32", offsetof(SensorRow, logRowsLost));

@@ -45,6 +45,24 @@ struct BarometerColumns {
 };
 static_assert(sizeof(BarometerColumns) == 24);
 
+constexpr uint8_t noFlightState = 255;     // Logged until the flight state code runs
+
+struct EstimateColumns {
+    uint8_t tiltReady;
+    uint8_t padReady;
+    uint8_t padIsNew;           // Bat 01/02/2027 - 1 only in a loop with a new barometer reading
+    uint8_t filterReady;
+    uint8_t flightState;        
+    uint8_t unused[3];        
+    float tiltDeg;              // Bat 01/02/2027 - From vertical
+    float tiltGyroErrorDeg;     // Bat 01/02/2027 - How far off the gyro was at the last pad correction
+    float padHeightM;           // Bat 01/02/2027 - From the barometer only
+    float filterHeightM;        // Bat 01/02/2027 - From the Kalman filter
+    float filterSpeedMps;
+    float filterAccelMps2;
+};
+static_assert(sizeof(EstimateColumns) == 32);
+
 struct SensorRow {
     RowLabel label;
     uint64_t timeUs;
@@ -56,9 +74,11 @@ struct SensorRow {
     uint32_t logLongestPauseUs;
     ImuColumns       imus[imuCount];
     BarometerColumns barometers[barometerCount];
+    EstimateColumns  estimates;
 };
-static_assert(sizeof(SensorRow) == 232);
-constexpr uint8_t sensorRowVersion = 1;
+
+static_assert(sizeof(SensorRow) == 264);
+constexpr uint8_t sensorRowVersion = 2;     // Bat 01/02/2027 - New version has the estimates
 
 // Bat 12/31/2026 - File header: the first 4096 bytes of every file 
 constexpr size_t   fileHeaderBytes   = 4096;

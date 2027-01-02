@@ -21,6 +21,9 @@ labelStruct = struct.Struct("<HBBHH")       # marker, type, version, bytes, chec
 rowMarker = 0xAC5A
 sensorType = 1
 statusNames = {0: "MISSING", 1: "OK", 2: "OLD"}
+readyNames = {0: "NOT READY", 1: "OK"}
+stateNames = {0: "GROUND", 1: "BURN", 2: "COAST", 3: "OVERSHOOT", 4: "DESCENT", 255: "NOT READY"}
+estimateNames = ("tilt", "pad", "filter")      # Worked out by the flight code, not sensors
 numberTypes = {"u8": ("B", 1), "u16": ("H", 2), "u32": ("I", 4), "u64": ("Q", 8), "f32": ("f", 4)}
 
 searchBytes = 8 * 1024 * 1024       # Stop after this much without a good row (about 6 minutes of data)
@@ -119,7 +122,12 @@ class RowLayout:
         # Bat 01/01/2026 - "imu0_status" means that every column starting with "imu0_" belongs to the sensor imu0
         self.sensors = [column.name[:-len("_status")] for column in header.columns
                         if re.fullmatch(r"(imu|baro)\d+_status", column.name)]
-        self.statuses = picker(self.place[sensor + "_status"] for sensor in self.sensors)
+        # Older logs have no estimates, so only use the ones in this log
+        self.estimates = [name for name in estimateNames if name + "_status" in self.place]
+        self.groups = self.sensors + self.estimates
+        self.has_state = "flight_state" in self.place
+        places = [self.place[group + "_status"] for group in self.groups]
+        self.statuses = picker(places + ([self.place["flight_state"]] if self.has_state else []))
 
 
 # Bat 01/01/2026 - Find the rows
@@ -214,18 +222,22 @@ class CsvLines:
         first = ["loop", "time_us"]
         self.names = first + [column.name for column in header.columns if column.name not in first]
         self.types = {column.name: column.number_type for column in header.columns}
-        self.sensors = layout.sensors
+        self.groups, self.estimates, self.has_state = layout.groups, layout.estimates, layout.has_state
         self.in_order = picker(layout.place[name] for name in self.names)
         self.patterns = {}
 
     def pattern_for(self, statuses):
-        status_of = dict(zip(self.sensors, statuses))
+        status_of = dict(zip(self.groups, statuses))
         cells = []
         for name in self.names:
             sensor, _, reading = name.partition("_")
             status = status_of.get(sensor)
-            if status is not None and reading == "status":
-                cells.append("%.0s" + statusNames.get(status, f"UNKNOWN {status}"))
+            names = readyNames if sensor in self.estimates else statusNames
+            if name == "flight_state":
+                state = statuses[-1]
+                cells.append("%.0s" + stateNames.get(state, f"UNKNOWN {state}"))
+            elif status is not None and reading == "status":
+                cells.append("%.0s" + names.get(status, f"UNKNOWN {status}"))
             elif status == 0 and reading != "is_new":
                 cells.append("%.0s")
             else:
@@ -296,6 +308,22 @@ def sensor_lines(summary, layout, header):
     return lines
 
 
+def estimate_lines(summary, layout):
+    if not layout.estimates and not layout.has_state:
+        return []
+    lines, first = ["Worked out by the flight code:"], len(layout.sensors)
+    for i, name in enumerate(layout.estimates, first):
+        ready = sum(rows for statuses, rows in summary.status_counts.items() if statuses[i] == 1)
+        lines.append(f"  {name:<6} ready {percent(ready, summary.rows)} of the time")
+    if layout.has_state:
+        counts = Counter()
+        for statuses, rows in summary.status_counts.items():
+            counts[statuses[-1]] += rows
+        lines.append("  state  " + "   ".join(f"{stateNames.get(state, f'UNKNOWN {state}')} {percent(rows, summary.rows)}"
+                                               for state, rows in sorted(counts.items())))
+    return lines
+
+
 def row_lines(summary, recording, layout, header):
     first, last = summary.first, summary.last
     seconds = (last[layout.time] - first[layout.time]) / 1e6
@@ -315,7 +343,7 @@ def row_lines(summary, recording, layout, header):
             f"Rows missing in total:    {loops_missing} (from the loop numbers)",
             f"Late loops:               {final('loop_late_count')}",
             f"Skipped loops:            {final('loop_skipped_count')}",
-            "Sensors:", *sensor_lines(summary, layout, header)]
+            "Sensors:", *sensor_lines(summary, layout, header), *estimate_lines(summary, layout)]
 
 
 def make_report(summary, recording, layout, header):
@@ -339,6 +367,13 @@ def make_report(summary, recording, layout, header):
 
 
 def unit_of(name):
+    if name == "flight_state":
+        return "name of the state"
+    if name in [estimate + "_status" for estimate in estimateNames]:
+        return "OK or NOT READY"
+    for ending, unit in (("_deg", "deg"), ("_mps2", "m/s^2"), ("_mps", "m/s"), ("_height_m", "m")):
+        if name.endswith(ending):
+            return unit
     if name.endswith("_status"):
         return "MISSING, OK or OLD"
     for part, unit in (("accel", "m/s^2"), ("gyro", "rad/s"), ("pressure", "Pa"), ("temp", "deg C")):
@@ -362,7 +397,7 @@ def make_info(log_path, size, header, report):
              "", "SENSOR MODELS", *("  " + model for model in header.models.split(",")),
              "", "COLUMNS (name, unit, number type, place in the row)"]
     lines += [f"  {c.name:<24}{unit_of(c.name):<20}{c.number_type:<5}{c.offset}" for c in header.columns]
-    lines += ["", "Raw values are from before calibration. An empty cell means the sensor never gave a reading.",
+    lines += ["", "Raw values are from before calibration. An empty cell means there was nothing to save yet.",
               "", "REPORT", report]
     return "\n".join(lines)
 

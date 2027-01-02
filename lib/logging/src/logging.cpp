@@ -9,6 +9,7 @@
 #include "log_buffer.h"
 #include "log_record.h"
 #include "settings/logging.h"
+#include "constants/units.h"
 
 // Bat 01/01/2027 - DMAMEM puts this in RAM2, which leaves the faster RAM1 for the flight code
 DMAMEM alignas(4) static uint8_t bufferMemory[logSettings::bufferBytes];
@@ -88,9 +89,34 @@ static void fillBarometer(BarometerColumns& columns, const BarometerReading& bar
     columns.rawTempC      = barometer.temperatureC;
 }
 
+// Numbers stay 0 until they are ready, and the decoder leaves those cells blank
+static void fillEstimates(EstimateColumns& columns, const AcsContext& data) {
+    columns.tiltReady = data.tilt.valid;
+    if (data.tilt.valid) {
+        columns.tiltDeg          = data.tilt.angleRad * degreesInOneRadian;
+        columns.tiltGyroErrorDeg = data.tilt.gyroErrorRad * degreesInOneRadian;
+    }
+
+    columns.padReady = data.baroHeight.valid;
+    if (data.baroHeight.valid) {
+        columns.padIsNew   = data.baroHeight.isNew;
+        columns.padHeightM = data.baroHeight.heightM;
+    }
+
+    columns.filterReady = data.vertical.valid;
+    if (data.vertical.valid) {
+        columns.filterHeightM   = data.vertical.heightM;
+        columns.filterSpeedMps  = data.vertical.speedMps;
+        columns.filterAccelMps2 = data.vertical.accelMps2;
+    }
+
+    columns.flightState = data.flight.valid ? static_cast<uint8_t>(data.flight.phase) : noFlightState;
+}
+
 // Bat 01/01/2027 - 0s are filled in for later measurements if a sensor is dead
-void logSensors(const SensorFrame& sensors, const LoopCounts& loop) {
-    if (!canLog()) {
+void logLoop(const AcsContext& data, const LoopCounts& loop) {
+    const SensorFrame& sensors = data.sensors;
+        if (!canLog()) {
         if (running) health.rowsLost++;     
         return;
     }
@@ -108,6 +134,8 @@ void logSensors(const SensorFrame& sensors, const LoopCounts& loop) {
 
     for (int i = 0; i < imuCount; i++) fillImu(row.imus[i], sensors.imus[i]);
     for (int i = 0; i < barometerCount; i++) fillBarometer(row.barometers[i], sensors.barometers[i]);
+    
+    fillEstimates(row.estimates, data);
 
     prepareLabel(&row, sizeof(row), RowType::sensors, sensorRowVersion, recordingId);
 

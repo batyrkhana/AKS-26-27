@@ -107,22 +107,30 @@ static bool startWith(const FakeCard& newCard) {
     return startLogging();
 }
 
-static SensorFrame makeSensors() {
-    SensorFrame sensors = {};
+static AcsContext makeData() {
+    AcsContext data = {};
+    SensorFrame& sensors = data.sensors;
     sensors.timeUs = currentMicros();
     sensors.imus[0] = { true, true, 111, 7, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f };
     sensors.imus[1] = { false, false, 222, 8, 1.5f, 2.5f, 3.5f, 4.5f, 5.5f, 6.5f };  // Old
     sensors.imus[2] = { false, false, 333, 0, 9.0f, 9.0f, 9.0f, 9.0f, 9.0f, 9.0f };  // Never gave a reading
     sensors.barometers[0] = { true, true, 444, 9, 101325.0f, 20.5f };
     sensors.barometers[1] = { false, false, 555, 10, 99000.0f, 21.5f };
-    return sensors;
+    data.tilt.valid = true;
+    data.tilt.angleRad = 0.5f;
+    data.tilt.gyroErrorRad = 0.25f;
+    data.baroHeight = { 101325.0f, 12.5f, true, true };
+    data.vertical = { 13.5f, -14.5f, 15.5f, true };
+    data.flight.phase = Phase::Coast;
+    data.flight.valid = true;
+    return data;
 }
 
 // One 10 ms loop: save a row, then use the spare time.
 // Returns false if one spare-time call did more than one thing.
 static bool runOneLoop(bool safeToSave) {
     const uint64_t nextLoopUs = currentMicros() + 10000;
-    logSensors(makeSensors(), { ++loopNumber, 21, 22 });
+    logLoop(makeData(), { ++loopNumber, 21, 22 });
 
     bool oneThingPerCall = true;
     for (int call = 0; call < 20; call++) {
@@ -347,14 +355,14 @@ static void testStopWithStuckCard() {
 // One failed write while stopping must not lose the rows that are still in memory
 static void testStopAfterFailedWrite() {
     bool allSaved = true;
-    for (int failAt = 0; failAt < 5; failAt++) {
+    for (int failAt = 0; failAt < 6; failAt++) {
         FakeCard shaky;
         shaky.failAtWrite = failAt;
         shaky.recovers = true;
         startWith(shaky);
-        for (int i = 0; i < 10; i++) logSensors(makeSensors(), { loopNumber++, 0, 0 });
-        stopLogging();      // 10 rows = 2320 bytes = 4 full blocks and a last piece
-        if (card.saved.size() != 5 * 512 || logHealth().bufferUsedBytes != 0) allSaved = false;
+        for (int i = 0; i < 10; i++) logLoop(makeData(), { loopNumber++, 0, 0 });
+        stopLogging();      // 10 rows = 2640 bytes = 5 full blocks and a last piece
+        if (card.saved.size() != 6 * 512 || logHealth().bufferUsedBytes != 0) allSaved = false;
     }
     check("one failed write while stopping loses nothing", allSaved);
 }
@@ -390,6 +398,42 @@ static void testEveryColumn() {
     check("the row shows how full the buffer was", sawWaitingBytes);
 }
 
+static bool isNear(float a, float b) { return a - b < 0.001f && b - a < 0.001f; }
+
+static void testEstimates() {
+    startWith(FakeCard());
+    AcsContext data = makeData();
+    logLoop(data, { 1, 0, 0 });
+    for (int phase = 0; phase < 5; phase++) {       // Loops 2 to 6
+        data.flight.phase = static_cast<Phase>(phase);
+        logLoop(data, { static_cast<uint32_t>(phase + 2), 0, 0 });
+    }
+    // The numbers stay filled in, but nothing is ready, so none of them may be saved
+    data.tilt.valid = data.baroHeight.valid = data.vertical.valid = data.flight.valid = false;
+    logLoop(data, { 7, 0, 0 });
+    logLoop(AcsContext{}, { 8, 0, 0 });
+    stopLogging();
+
+    const std::vector<SensorRow> rows = readRows();
+    check("all 8 estimate rows were saved", rows.size() == 8);
+    if (rows.size() != 8) return;
+    const EstimateColumns& e = rows[0].estimates;
+    check("tilt is saved in degrees", e.tiltReady == 1 && isNear(e.tiltDeg, 28.6479f) && isNear(e.tiltGyroErrorDeg, 14.3239f));
+    check("barometer height", e.padReady == 1 && e.padIsNew == 1 && e.padHeightM == 12.5f);
+    check("filter height, speed and acceleration", e.filterReady == 1 && e.filterHeightM == 13.5f
+        && e.filterSpeedMps == -14.5f && e.filterAccelMps2 == 15.5f);
+    check("flight state", e.flightState == 2);
+    bool everyState = true;
+    for (int phase = 0; phase < 5; phase++) everyState = everyState && rows[phase + 1].estimates.flightState == phase;
+    check("all 5 flight states", everyState);
+
+    EstimateColumns nothing = {};
+    nothing.flightState = noFlightState;
+    check("not ready saves no numbers", std::memcmp(&rows[6].estimates, &nothing, sizeof(nothing)) == 0);
+    check("before anything runs, nothing is ready", std::memcmp(&rows[7].estimates, &nothing, sizeof(nothing)) == 0);
+    check("raw sensor data is still saved", rows[6].imus[0].rawAccelX == 1.0f && rows[6].barometers[0].rawPressurePa == 101325.0f);
+}
+
 static void testRestartIsClean() {
     startWith(FakeCard());
     card.busyUntilUs = UINT64_MAX;
@@ -401,6 +445,7 @@ static void testRestartIsClean() {
 int main() {
     testBlockEdges();
     testEveryColumn();
+    testEstimates();
     testRestartIsClean();
     testManyWraparounds();
     testRefusedWhole();
