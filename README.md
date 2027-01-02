@@ -19,7 +19,7 @@ ZENITH is a modular platform designed for all NDRT apogee control systems across
 ![Build](https://img.shields.io/badge/build-PlatformIO-0C2340?logo=platformio&logoColor=white)
 ![Loop rate](https://img.shields.io/badge/main%20loop-100%20Hz-0C2340)
 ![Status](https://img.shields.io/badge/status-in%20development-C99700)
-![License](https://img.shields.io/badge/license-all%20rights%20reserved-lightgrey)
+[![License](https://img.shields.io/badge/license-Attribution%20%2B%20No--AI-lightgrey)](LICENSE)
 
 [Highlights](#highlights) · [Architecture](#system-architecture) · [Control](#model-predictive-control) · [Hardware](#hardware) · [Status](#project-status) · [Getting Started](#getting-started) · [License](#copyright-and-license)
 
@@ -136,9 +136,9 @@ pio test -e native -f test_01_math
 
 ## Copyright and License
 
-**Copyright © 2026-2027 Batyrkhan Alimzhanov. All rights reserved.**
+**Copyright © 2026-2027 Batyrkhan Alimzhanov.**
 
-No part of the original source code, documentation, or diagrams may be copied, modified, or distributed without prior written permission.
+Original source code, documentation, and diagrams are licensed under the [Attribution and No-AI Training License](LICENSE): you may not use this work without attribution, and you may not use any part of it to train AI models or index/ingest it into AI chat or retrieval systems.
 
 Third-party components and work from previous NDRT teams remain the property of their respective owners. The LSM6DSV80X register definitions are copyright STMicroelectronics and are used under the [BSD 3-Clause License](lib/drivers/src/lsm6dsv80x/LICENSE).
 

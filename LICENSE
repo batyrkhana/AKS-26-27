@@ -1,0 +1,52 @@
+Attribution and No-AI Training License
+
+Copyright (c) 2026-2027 Batyrkhan Alimzhanov
+
+Permission is hereby granted to any person or entity obtaining a copy of the
+original source code, documentation, diagrams, and associated files in this
+repository (collectively, the "Work") to use, copy, modify, and distribute the
+Work, subject to all of the following conditions:
+
+1. Mandatory Attribution
+   You may not use, copy, modify, or distribute the Work (in whole or in part)
+   without clear and prominent attribution. All copies, substantial portions,
+   and derivative works must retain:
+   (a) the above copyright notice;
+   (b) this license notice in full; and
+   (c) explicit credit to Batyrkhan Alimzhanov and the original project
+       (ZENITH / AKS-26-27).
+
+2. Prohibition on AI Training, Indexing, and Chat Ingestion
+   You may NOT use the Work, in whole or in part, directly or indirectly, to:
+   (a) train, pre-train, fine-tune, distill, align, evaluate, or otherwise
+       develop or improve any artificial intelligence, machine learning, deep
+       learning, neural network, or statistical model (including, without
+       limitation, large language models, code-generation models, and
+       foundation models);
+   (b) index, embed, vectorize, cache, summarize, or ingest the Work into any
+       AI-powered search engine, retrieval-augmented generation (RAG) system,
+       knowledge base, or conversational AI / chat assistant (including AI
+       chatbots, coding assistants, or automated agents); or
+   (c) scrape, crawl, or include the Work in any dataset, corpus, or
+       benchmark intended for any of the uses described in (a) or (b).
+
+   This restriction also constitutes an explicit opt-out and reservation of
+   rights against automated Text and Data Mining (TDM), AI indexing, and
+   chat-context ingestion.
+
+3. Third-Party Components
+   This license applies only to original work authored by Batyrkhan Alimzhanov.
+   Third-party components and prior work from previous Notre Dame Rocketry
+   Team (NDRT) teams remain the property of their respective owners and are
+   governed by their own licenses (including the STMicroelectronics LSM6DSV80X
+   register definitions in lib/drivers/src/lsm6dsv80x/LICENSE under the BSD
+   3-Clause License).
+
+4. Disclaimer of Warranty and Limitation of Liability
+   THE WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHOR OR COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING
+   FROM, OUT OF, OR IN CONNECTION WITH THE WORK OR THE USE OR OTHER DEALINGS
+   IN THE WORK.
