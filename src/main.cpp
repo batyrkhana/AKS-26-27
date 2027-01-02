@@ -5,8 +5,21 @@
 #include "flight_loop.h"
 #include "calibration.h"
 #include "constants/units.h"
+#include "logging.h"
 
 uint64_t timeLastPrint = 0; 
+
+// Bat 01/01/2026 - The following prints the LOGGER Status
+void printLogStatus() {
+  const LogHealth& log = logHealth();
+  if (log.card != CardState::ready) {
+    Serial.printf("*** NOT LOGGING, card state: %d ***\n", (int)log.card);
+  }
+  Serial.printf("Log %s saved: %lu lost: %lu blocks: %lu fullest: %lu bytes longest pause: %lu us\n",
+    cardFileName(), (unsigned long)log.rowsSaved, (unsigned long)log.rowsLost,
+    (unsigned long)log.blocksWritten, (unsigned long)log.fullestBufferBytes,
+    (unsigned long)log.longestPauseUs);
+}
 
 // Bat 12/28/2026 - The following ONLY prints the saved data
 void printStatus() {
@@ -51,6 +64,7 @@ void printStatus() {
     tilt.angleRad * degreesInOneRadian, tilt.gyroErrorRad * degreesInOneRadian,
     tilt.valid ? "OK" : "NOT READY");
 
+  printLogStatus();
   // Bat 12/31/2026 - The calibration tool reads this line to check which values are running
   Serial.printf("CALIBRATION,%s,%s\n", calibrationBoard, calibrationId);
 }
@@ -60,12 +74,15 @@ void setup() {
   while (!Serial && millis() < 3000) {}
 
   startSensors();
+  startLogging();
   timeLastPrint = currentMicros();
   startFlightLoop();
 }
 
 void loop() {
   updateFlightLoop();
+  if (Serial.read() == 's') stopLogging();    // Bat 01/01/2026 - BENCH ONLY: type s to close the file
+  
   // Bat 12/28/2026 - Continuously Print the Status
   if (currentMicros() - timeLastPrint >= timeUsBetweenPrints) {
     timeLastPrint += timeUsBetweenPrints;
