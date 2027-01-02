@@ -23,6 +23,7 @@ void printLogStatus() {
 
 // Bat 12/28/2026 - The following ONLY prints the saved data
 void printStatus() {
+  if (Serial.availableForWrite() < 2048) return;    // Bat 01/01/2026 - Laptop is not reading ->  skip this print
   const LoopTimer& timer = flightLoopTimer();
   const SensorFrame& sensors = flightData().sensors;
 
