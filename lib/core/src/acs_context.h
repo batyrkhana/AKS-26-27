@@ -5,6 +5,7 @@
 #include "settings.h"
 #include "math/vec3.h"
 #include "math/quaternion.h"
+#include "phase.h"
 
 // Bat 12/28/2026 - All the sensors in 1 loop
 struct SensorFrame {
@@ -28,10 +29,19 @@ struct HeightState {
     bool valid = false;
 };
 
+struct PhaseState {
+    Phase phase = Phase::Ground;
+    bool launchSuspected = false;   // Bat 01/02/2026 - Accelerometer feels a launch, barometer has not confirmed it yet
+    uint64_t liftoffUs = 0;         // Bat 01/02/2026 - These times are 0 until they happen
+    uint64_t burnoutUs = 0;
+    uint64_t apogeeUs = 0;
+};
+
 // Bat 12/28/2026 - All of the data in 1 loop
 struct AcsContext {
     SensorFrame sensors;
     SensorFrame corrected;  // Bat 12/31/2026 - These are post calibration readings that will be passed into filter
     TiltState tilt;
     HeightState baroHeight;
+    PhaseState flight;
 };

@@ -76,6 +76,8 @@ void printStatus() {
   Serial.printf("Air: %6.4f kg/m3  speed of sound: %6.2f m/s  %s\n",
     air.densityKgM3, air.speedOfSoundMps, air.valid ? "OK" : "NOT READY");
 
+  const PhaseState& flight = flightData().flight;
+  Serial.printf("Phase: %s%s\n", phaseName(flight.phase), flight.launchSuspected ? "  (launch suspected)" : "");  
   printLogStatus();
   // Bat 12/31/2026 - The calibration tool reads this line to check which values are running
   Serial.printf("CALIBRATION,%s,%s\n", calibrationBoard, calibrationId);
