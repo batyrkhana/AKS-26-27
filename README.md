@@ -31,6 +31,8 @@ ZENITH is a modular platform designed for all NDRT apogee control systems across
 - **Six-sensor avionics** with three IMUs and three barometers across two SPI buses
 - **Quaternion attitude tracking** initialized from gravity on the pad and propagated by gyroscope in flight
 - **Four-state Kalman filter** estimating altitude, velocity, acceleration, and accelerometer bias
+- **Flight phase detection** using time-based confirmation, with a barometer-only backup for liftoff
+- **Non-blocking SD card logging** that buffers data in memory and writes to the card in spare loop time
 - **Guided calibration suite** in Python that records, solves, verifies, and deploys sensor corrections to the flight computer
 
 ## System Architecture
@@ -82,11 +84,12 @@ Both configurations build from the same source. The target board is selected at 
 | Fixed-rate 100 Hz flight loop | ✅ Implemented |
 | Calibration suite | ✅ Implemented on the breadboard |
 | Vector, quaternion, and rotation math | ✅ 51 unit tests passing |
-| Attitude estimation | ✅ Running on the breadboard |
-| Vertical Kalman filter | 🟡 47 checks passing, flight loop integration next |
-| SD card data logging | 🟡 In progress |
-| Flight phase detection | ⬜ Planned |
-| Aerodynamic model and apogee prediction | ⬜ Planned |
+| Attitude estimation | ✅ Running on the breadboard, drift reduction in progress |
+| Vertical Kalman filter | 🟡 Connected to the flight loop, launch tuning and hardware checks next |
+| Flight phase detection | 🟡 Connected to the flight loop, 17 unit tests passing |
+| SD card data logging | 🟡 Recording sensor data, endurance tests next |
+| Atmosphere model | 🟡 Implemented, connects to apogee prediction next |
+| Drag table and apogee prediction | ⬜ Planned |
 | Model predictive control and actuation | ⬜ Planned |
 | Full-scale hardware validation | ⬜ Planned |
 
@@ -129,8 +132,8 @@ pio run -e breadboard -t upload
 # Build for the full-scale flight board
 pio run -e fullscale
 
-# Run the math tests on a laptop
-pio test -e native -f test_01_math
+# Run the unit tests on a laptop
+pio test -e native -f test_01_math -f test_02_flight_state -f test_16_air_model -f test_17_estimation
 ```
 
 ## Copyright and License

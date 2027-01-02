@@ -29,12 +29,21 @@ struct HeightState {
     bool valid = false;
 };
 
+// Bat 01/02/2026 - What the Kalman filter responds with 
+struct VerticalState {
+    float heightM = 0;          // Bat 01/02/2026 - Height above the pad
+    float speedMps = 0;         // Bat 01/02/2026 - Positive is up
+    float accelMps2 = 0;        // Bat 01/02/2026 - Positive is up, gravity already removed
+    bool valid = false;         // Bat 01/02/2026 - False until the filter runs
+};
+
 struct PhaseState {
     Phase phase = Phase::Ground;
     bool launchSuspected = false;   // Bat 01/02/2026 - Accelerometer feels a launch, barometer has not confirmed it yet
     uint64_t liftoffUs = 0;         // Bat 01/02/2026 - These times are 0 until they happen
     uint64_t burnoutUs = 0;
     uint64_t apogeeUs = 0;
+    bool valid = false;             // Bat 01/02/2026 - False until the flight state code runs
 };
 
 // Bat 12/28/2026 - All of the data in 1 loop
@@ -43,5 +52,6 @@ struct AcsContext {
     SensorFrame corrected;  // Bat 12/31/2026 - These are post calibration readings that will be passed into filter
     TiltState tilt;
     HeightState baroHeight;
+    VerticalState vertical;
     PhaseState flight;
 };
